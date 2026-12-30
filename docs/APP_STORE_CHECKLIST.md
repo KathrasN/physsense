@@ -1,6 +1,6 @@
 # App Store release checklist
 
-Nothing here is ticked because the iOS app has not yet been built or run on an iPhone. Tick an item only after checking it on the build you will submit. Store rules change, so confirm them in App Store Connect.
+Nothing here is ticked because the iOS app has only been built on GitHub's servers, unsigned, and never run on an iPhone. Tick an item only after checking it on the build you will submit. Store rules change, so confirm them in App Store Connect.
 
 ## 1. Required before release
 

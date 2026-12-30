@@ -18,7 +18,7 @@ There is no iPhone version to download.
   mobile signal, and the outdoor data all gave live values there. CSV export
   opened the share sheet, and the microphone was released when the app left the screen. Not yet confirmed on a phone:
   the barometer and step cadence while walking.
-- The iOS (Swift) code has been type-checked but never built or run.
+- The iOS app builds on GitHub's servers but has never run on an iPhone.
 - No reading has been compared with a reference instrument.
 
 ## What it measures
