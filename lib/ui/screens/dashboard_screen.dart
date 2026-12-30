@@ -653,6 +653,8 @@ class _Unavailable extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Card(
     child: ExpansionTile(
+      // Without its own key it would read the saved scroll position.
+      key: const PageStorageKey('unavailable'),
       shape: const Border(),
       title: Text('Not available on this phone (${readings.length})'),
       children: [
