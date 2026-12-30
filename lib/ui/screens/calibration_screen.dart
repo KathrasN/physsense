@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/app_platform.dart';
 import '../../core/controller/telemetry_controller.dart';
 import '../../core/models/models.dart';
 import '../../core/physics/physics.dart';
@@ -97,7 +98,9 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isIos = Theme.of(context).platform == TargetPlatform.iOS;
+    // Browsers do not share camera exposure.
+    final hasCameraLight =
+        !isWebApp && Theme.of(context).platform == TargetPlatform.iOS;
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
       // Not a lazy list: that would drop half-typed entries when scrolled away.
@@ -129,7 +132,7 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
               padded: false,
               child: _UnitsSection(controller: _controller),
             ),
-            if (isIos)
+            if (hasCameraLight)
               _Section(
                 title: 'Light',
                 padded: false,
@@ -862,6 +865,17 @@ class _AboutSection extends StatelessWidget {
         ),
       ),
       const OpenMeteoLink(),
+      if (isWebApp) ...[
+        const Padding(
+          padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: Text(
+            'This is the web version. Browsers do not share air pressure, '
+            'light, magnetic field, steps, phone heat or signal strength. The '
+            'Android app has them.',
+          ),
+        ),
+        const AndroidAppLink(),
+      ],
       const Divider(),
       ListTile(
         leading: const Icon(Icons.shield_outlined),

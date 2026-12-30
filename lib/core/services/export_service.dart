@@ -5,6 +5,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../models/models.dart';
+import 'export_file_name.dart';
 import 'service_interfaces.dart';
 
 class ShareExportService implements ExportService {
@@ -14,8 +15,9 @@ class ShareExportService implements ExportService {
   }) : _directory = directory ?? getTemporaryDirectory,
        _shareFile = shareFile ?? ((params) => SharePlus.instance.share(params));
 
-  static const String _prefix = 'PhysSense_';
-  static final RegExp _exportName = RegExp(r'^PhysSense_.*\.(csv|json)$');
+  static final RegExp _exportName = RegExp(
+    '^$exportFilePrefix.*\\.(csv|json)\$',
+  );
 
   final Future<Directory> Function() _directory;
   final Future<ShareResult> Function(ShareParams) _shareFile;
@@ -28,7 +30,7 @@ class ShareExportService implements ExportService {
     await directory.create(recursive: true);
     await _deleteOldExports(directory);
 
-    final file = File('${directory.path}/${fileName(session, format)}');
+    final file = File('${directory.path}/${exportFileName(session, format)}');
     final (content, mimeType) = switch (format) {
       ExportFormat.csv => (session.toCsv(), 'text/csv'),
       ExportFormat.json => (session.toJsonString(), 'application/json'),
@@ -40,17 +42,6 @@ class ShareExportService implements ExportService {
         subject: 'PhysSense session',
       ),
     );
-  }
-
-  static String fileName(TelemetrySession session, ExportFormat format) {
-    // 2026-01-02T03:04:05.000Z -> 20260102T030405Z
-    final start = session.startedAt.toUtc().toIso8601String().replaceAll(
-      RegExp(r'[-:]|\.\d+'),
-      '',
-    );
-    var id = session.sessionId.replaceAll(RegExp('[^A-Za-z0-9_-]+'), '_');
-    if (id.length > 40) id = id.substring(0, 40);
-    return '$_prefix${start}_$id.${format.name}';
   }
 
   static Future<void> _deleteOldExports(Directory directory) async {

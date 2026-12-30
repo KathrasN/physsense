@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../core/app_platform.dart';
 import '../core/controller/telemetry_controller.dart';
 import '../core/services/service_interfaces.dart';
 
@@ -39,6 +40,15 @@ class _Disclosure {
       where:
           'Sound is analysed in memory on this phone. It is never recorded, '
           'saved or sent anywhere.',
+    ),
+    AppPermission.activityRecognition when isWebApp => const _Disclosure(
+      title: 'Use motion sensors?',
+      icon: Icons.screen_rotation_outlined,
+      what: 'Movement, rotation and compass direction.',
+      why: 'To show acceleration, vibration, tilt, rotation and heading.',
+      where:
+          'Readings are processed on this device and never sent anywhere. They '
+          'are included in a recording only if you make one and share it.',
     ),
     AppPermission.activityRecognition => const _Disclosure(
       title: 'Use motion activity?',
@@ -108,9 +118,31 @@ Future<void> _offerSettings(
   final name = switch (permission) {
     AppPermission.location => 'Location',
     AppPermission.microphone => 'Microphone',
-    AppPermission.activityRecognition => 'Motion activity',
+    AppPermission.activityRecognition =>
+      isWebApp ? 'Motion sensor' : 'Motion activity',
     AppPermission.camera => 'Camera',
   };
+  if (isWebApp) {
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        scrollable: true,
+        title: Text('$name access is off'),
+        content: const Text(
+          'Reload the page to be asked again. If nothing appears, allow it in '
+          "your browser's settings for this website. The rest works without "
+          'it.',
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+    return;
+  }
   final open = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(

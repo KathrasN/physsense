@@ -1,7 +1,7 @@
 # PhysSense privacy policy
 
 **Effective date:** 30 December 2026
-**App:** PhysSense (Android `com.physsense.phys_sense`, iOS `com.physsense.physSense`)
+**App:** PhysSense (Android `com.physsense.phys_sense`, iOS `com.physsense.physSense`) and its web version
 **Published by:** Kathras
 **Contact:** restingphilosopher@gmail.com
 
@@ -35,6 +35,16 @@ The microphone runs only after you start it. It stops when you stop it, switch t
 ### Motion, steps and other sensors
 
 Pressure, light, acceleration, rotation, magnetic field, step counts, heat state, battery temperature and signal strength are read on your phone and are not sent anywhere. Android asks for activity permission before the app can count steps. iOS asks for motion permission before it can count steps or read the barometer.
+
+### Web version
+
+The web version runs in your browser and follows this policy with these differences:
+
+- It uses only location, the microphone and the motion sensors. Your browser asks before it shares them. iPhones always ask for motion; many other browsers share it without asking.
+- It cannot read air pressure, light, magnetic field, steps, heat, battery temperature or signal strength, and does not use the camera.
+- Opening the page downloads it from GitHub Pages, so GitHub sees your IP address and standard request headers, as any website does. See [GitHub's privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement). After that, the page contacts only Open-Meteo and PhysSense's server.
+- It sets no cookies. Settings are kept in your browser's storage for the site. Clear the site's data in your browser to remove them.
+- Exported files go to your browser's share sheet or downloads folder.
 
 ### Camera (iOS only, optional)
 

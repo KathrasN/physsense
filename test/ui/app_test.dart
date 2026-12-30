@@ -94,6 +94,36 @@ void main() {
     expect(c.calls, ['initialize']);
   });
 
+  testWidgets('dashboard survives a visit to another tab after scrolling', (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(390, 600)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    for (final k in QuantityKind.values) {
+      c.setReading(
+        k,
+        k.index < 4 ? null : 1,
+        '',
+        status: k.index < 4
+            ? CapabilityStatus.unavailableHardware
+            : CapabilityStatus.available,
+      );
+    }
+    await start(tester);
+    await tester.drag(
+      find.byType(SingleChildScrollView).first,
+      const Offset(0, -300),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sensors'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Dashboard'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('the microphone keeps running between Dashboard and Sound', (
     tester,
   ) async {

@@ -157,6 +157,7 @@ class LiveTelemetryController extends TelemetryController {
   VectorSample? _gyro;
   DateTime? _gyroAt;
   VectorSample? _magnetic;
+  CompassSample? _compass;
   LightSample? _light;
   ({double lux, DateTime timestamp})? _cameraLight;
   StepSample? _step;
@@ -311,6 +312,7 @@ class LiveTelemetryController extends TelemetryController {
       SensorSource.accelerometer,
       SensorSource.gyroscope,
       SensorSource.magnetometer,
+      SensorSource.compass,
       SensorSource.light,
       SensorSource.thermal,
       SensorSource.wifi,
@@ -333,6 +335,8 @@ class LiveTelemetryController extends TelemetryController {
       final isDue =
           place == null ||
           _outdoor == null ||
+          // The air quality service can fail while the weather answers.
+          _outdoor!.airQuality == null && _outdoor!.pm25 == null ||
           !_isWithin(_outdoor!.fetchedAt, _clock(), _refreshInterval) ||
           _distanceKm(place, fix) > _refreshDistanceKm;
       if (isDue) unawaited(refreshEnvironment());
@@ -398,7 +402,7 @@ class LiveTelemetryController extends TelemetryController {
         _isBlocked(SensorSource.thermal) && _isBlocked(SensorSource.battery),
       _ => _isBlocked(source),
     };
-    if (blocked) return;
+    if (blocked || source == SensorSource.compass && !_usesCompass) return;
     switch (source) {
       case SensorSource.pressure:
         _listen(source, () => _bridge.pressure, _onPressure);
@@ -413,6 +417,8 @@ class LiveTelemetryController extends TelemetryController {
         });
       case SensorSource.magnetometer:
         _listen(source, () => _bridge.magnetometer, _onMagnetometer);
+      case SensorSource.compass:
+        _listen(source, () => _bridge.compass, _onCompass);
       case SensorSource.light:
         _listen(source, () => _bridge.light, (s) {
           if (!s.lux.isFinite) return;
@@ -501,6 +507,9 @@ class LiveTelemetryController extends TelemetryController {
         _magnetic = null;
         _field.reset();
         _heading.reset();
+      case SensorSource.compass:
+        _compass = null;
+        _heading.reset();
       case SensorSource.light:
         _light = null;
       case SensorSource.cameraExposure:
@@ -547,6 +556,11 @@ class LiveTelemetryController extends TelemetryController {
   static bool _isBlocking(CapabilityStatus? status) =>
       status == CapabilityStatus.unavailableHardware ||
       status == CapabilityStatus.restrictedByOs;
+
+  /// Browsers share a heading but not the magnetic field behind it.
+  bool get _usesCompass =>
+      _reported.containsKey(SensorSource.compass) &&
+      _isBlocked(SensorSource.magnetometer);
 
   bool _isBlocked(SensorSource source) => _isBlocking(_reported[source]);
 
@@ -676,12 +690,28 @@ class LiveTelemetryController extends TelemetryController {
       if (degrees == null) {
         _heading.reset();
       } else {
-        // Averaging the direction as a vector is what makes 359 to 0 smooth.
-        final radians = degrees * math.pi / 180;
-        _heading.add(math.cos(radians), math.sin(radians), 0, now);
+        _addHeading(degrees, now);
       }
     }
     _updated(const [QuantityKind.magnetometer, QuantityKind.heading]);
+  }
+
+  /// Averaging the direction as a vector is what makes 359 to 0 smooth.
+  void _addHeading(double degrees, DateTime now) {
+    final radians = degrees * math.pi / 180;
+    _heading.add(math.cos(radians), math.sin(radians), 0, now);
+  }
+
+  double get _headingDegrees {
+    final degrees = math.atan2(_heading.y, _heading.x) * 180 / math.pi % 360;
+    return degrees >= 360 ? 0 : degrees;
+  }
+
+  void _onCompass(CompassSample s) {
+    if (!s.headingDeg.isFinite) return;
+    _compass = s;
+    _addHeading(s.headingDeg, _clock());
+    _updated(const [QuantityKind.heading]);
   }
 
   void _onExposure(ExposureSample s) {
@@ -892,10 +922,17 @@ class LiveTelemetryController extends TelemetryController {
         unawaited(refreshEnvironment());
       case AppPermission.activityRecognition:
         _start(SensorSource.steps);
-        // On iOS the barometer needs the same motion permission.
-        if (_errors[SensorSource.pressure] ==
-            CapabilityStatus.permissionRequired) {
-          _start(SensorSource.pressure);
+        // On iOS the barometer needs the same motion permission, and in
+        // Safari every motion sensor does.
+        for (final source in const [
+          SensorSource.pressure,
+          SensorSource.accelerometer,
+          SensorSource.gyroscope,
+          SensorSource.compass,
+        ]) {
+          if (_errors[source] == CapabilityStatus.permissionRequired) {
+            _start(source);
+          }
         }
       case AppPermission.camera:
         _errors.remove(SensorSource.cameraExposure);
@@ -1622,7 +1659,26 @@ class LiveTelemetryController extends TelemetryController {
     );
   }
 
+  QuantityReading _compassReading() {
+    const kind = QuantityKind.heading;
+    const label = 'Compass';
+    final sample = _compass;
+    if (sample == null) {
+      return _empty(kind, _statusOf(SensorSource.compass), label);
+    }
+    if (!_heading.isFresh(_clock())) return _stalled(kind, label);
+    return _reading(
+      kind,
+      _headingDegrees,
+      label,
+      sample.timestamp,
+      uncertainty: math.max(sample.accuracyDeg ?? 15, 10),
+      note: 'Relative to magnetic north.',
+    );
+  }
+
   QuantityReading _headingReading() {
+    if (_usesCompass) return _compassReading();
     const kind = QuantityKind.heading;
     const label = 'Magnetometer + accelerometer';
     if (_acceleration == null || _magnetic == null) {
@@ -1647,7 +1703,7 @@ class LiveTelemetryController extends TelemetryController {
         note: 'No clear direction in this position.',
       );
     }
-    final magnetic = math.atan2(_heading.y, _heading.x) * 180 / math.pi % 360;
+    final magnetic = _headingDegrees;
     final declination = _latestFix?.declinationDeg;
     final degrees = (magnetic + (declination ?? 0)) % 360;
     final interference = _hasInterference;
