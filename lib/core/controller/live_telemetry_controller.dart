@@ -58,6 +58,7 @@ const Duration _soundSmoothing = Duration(milliseconds: 125);
 
 /// Longer than one audio frame, for finer frequency steps.
 const int _spectrumSamples = 4096;
+const double _noSignalLimitSeconds = 1;
 
 /// Outdoor data follows the phone once it has moved this far.
 const double _refreshDistanceKm = 1;
@@ -171,6 +172,9 @@ class LiveTelemetryController extends TelemetryController {
   int _microphoneRequest = 0;
   _WeightingBank? _weightingBank;
   List<double> _recentSound = const [];
+
+  /// How long the microphone has given nothing but exact zeros, in seconds.
+  double _noSignalSeconds = 0;
   AcousticWeighting _weighting = AcousticWeighting.aWeighted;
   AcousticSnapshot? _acoustic;
   AccelerometerCalibrator? _calibrator;
@@ -512,6 +516,7 @@ class LiveTelemetryController extends TelemetryController {
         _acoustic = null;
         _weightingBank = null;
         _recentSound = const [];
+        _noSignalSeconds = 0;
       case SensorSource.battery || SensorSource.cellular:
         break;
     }
@@ -701,6 +706,19 @@ class LiveTelemetryController extends TelemetryController {
     if (frame.sampleRateHz < _minSampleRateHz) {
       _fail(SensorSource.microphone, CapabilityStatus.offlineOrUnavailable);
       return;
+    }
+    // Even a silent room has noise. Exact zeros mean the system muted the input.
+    if (frame.samples.every((s) => s == 0)) {
+      _noSignalSeconds += frame.samples.length / frame.sampleRateHz;
+      if (_acoustic == null || isMicrophoneSilent) {
+        _acoustic = null;
+        _weightingBank = null;
+        _recentSound = const [];
+        _notify();
+        return;
+      }
+    } else {
+      _noSignalSeconds = 0;
     }
     var bank = _weightingBank;
     if (bank == null || bank.sampleRateHz != frame.sampleRateHz) {
@@ -899,6 +917,9 @@ class LiveTelemetryController extends TelemetryController {
   @override
   bool get isMicrophoneActive =>
       _subscriptions.containsKey(SensorSource.microphone);
+  @override
+  bool get isMicrophoneSilent =>
+      isMicrophoneActive && _noSignalSeconds >= _noSignalLimitSeconds;
   @override
   AcousticSnapshot? get acoustic => _acoustic;
   @override
@@ -1360,7 +1381,9 @@ class LiveTelemetryController extends TelemetryController {
       kind,
       status,
       'Microphone',
-      note: status == CapabilityStatus.available && !isMicrophoneActive
+      note: isMicrophoneSilent
+          ? 'No sound is reaching the app.'
+          : status == CapabilityStatus.available && !isMicrophoneActive
           ? 'The microphone is off.'
           : null,
     );

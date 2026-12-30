@@ -51,6 +51,8 @@ class FakeTelemetryController extends TelemetryController {
   @override
   bool isMicrophoneActive = false;
   @override
+  bool isMicrophoneSilent = false;
+  @override
   AcousticSnapshot? acoustic;
   @override
   AcousticWeighting weighting = AcousticWeighting.aWeighted;

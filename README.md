@@ -6,7 +6,7 @@ It is an educational tool, not a certified instrument. Do not use it for medical
 
 ## Download
 
-**Android 7.0 or later:** get `PhysSense-1.0.1.apk` from [Releases](https://github.com/KathrasN/physsense/releases/latest) and open it on the phone. Android asks you to allow installs from your browser or file manager first. The app is not on Google Play, so the phone may warn that it does not know the developer.
+**Android 7.0 or later:** get `PhysSense-1.0.2.apk` from [Releases](https://github.com/KathrasN/physsense/releases/latest) and open it on the phone. Android asks you to allow installs from your browser or file manager first. The app is not on Google Play, so the phone may warn that it does not know the developer.
 
 There is no iPhone version to download.
 

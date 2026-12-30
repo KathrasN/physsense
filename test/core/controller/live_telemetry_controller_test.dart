@@ -900,6 +900,50 @@ void main() {
       expect(rig.read(QuantityKind.acousticSpl).isClipped, isTrue);
     }, granted: microphone);
 
+    rigTest('a muted microphone gives no level', (rig, async) {
+      void hear(double amplitude) {
+        rig.bridge.audioFeed.add(
+          AudioFrame(
+            samples: ReplaySensorBridge.sine(
+              frequencyHz: 1000,
+              amplitude: amplitude,
+              sampleRateHz: 48000,
+              length: 24000,
+            ),
+            sampleRateHz: 48000,
+            source: 'REPLAY',
+            nominalSplAtFullScale: 120,
+            timestamp: rig.now,
+          ),
+        );
+      }
+
+      rig.start();
+      unawaited(rig.controller.startMicrophone());
+      async.flushMicrotasks();
+      hear(0);
+      expect(rig.controller.acoustic, isNull);
+      expect(rig.controller.isMicrophoneSilent, isFalse);
+      hear(0);
+      expect(rig.controller.isMicrophoneSilent, isTrue);
+      final reading = rig.read(QuantityKind.acousticSpl);
+      expect(reading.value, isNull);
+      expect(reading.confidenceNote, contains('No sound'));
+
+      hear(0.1);
+      hear(0.1);
+      expect(rig.controller.isMicrophoneSilent, isFalse);
+      expect(rig.controller.acoustic!.splA, closeTo(97, 0.5));
+
+      // A short gap is not a mute.
+      hear(0);
+      expect(rig.controller.acoustic, isNotNull);
+      hear(0);
+      expect(rig.controller.acoustic, isNull);
+      unawaited(rig.controller.stopMicrophone());
+      expect(rig.controller.isMicrophoneSilent, isFalse);
+    }, granted: microphone);
+
     rigTest('losing the microphone turns it off', (rig, async) {
       rig.start();
       listenTo(rig, async);

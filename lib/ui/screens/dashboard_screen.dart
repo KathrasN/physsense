@@ -330,7 +330,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (r.kind == QuantityKind.acousticSpl) {
       return micActive
           ? (
-              'Listening',
+              _c.isMicrophoneSilent
+                  ? 'No sound is reaching the app'
+                  : 'Listening',
               'Stop microphone',
               () => unawaited(_c.stopMicrophone()),
             )

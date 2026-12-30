@@ -113,6 +113,25 @@ class _AcousticLabScreenState extends State<AcousticLabScreen> {
                       ),
                     ),
             ),
+            ControllerSelector<bool>(
+              listenable: _controller,
+              select: () => _controller.isMicrophoneSilent,
+              builder: (context, silent) => silent
+                  ? Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          'No sound is reaching the app. Check that microphone '
+                          'access is on for the whole phone.',
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: theme.colorScheme.error,
+                          ),
+                        ),
+                      ),
+                    )
+                  : const SizedBox.shrink(),
+            ),
             gap,
             _WeightingPicker(controller: _controller),
             ControllerSelector<bool>(
@@ -204,7 +223,9 @@ class _Level extends StatelessWidget {
             final weighting = controller.weighting;
             final level = _live(controller)?.splFor(weighting);
             return Semantics(
-              label: level == null
+              label: controller.isMicrophoneSilent
+                  ? 'Sound level, no sound is reaching the app'
+                  : level == null
                   ? 'Sound level, microphone off'
                   : 'Sound level ${_db(level)} ${_unit(weighting)}',
               excludeSemantics: true,

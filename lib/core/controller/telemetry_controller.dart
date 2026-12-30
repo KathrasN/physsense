@@ -26,6 +26,10 @@ abstract class TelemetryController extends ChangeNotifier {
   PermissionOutcome? permissionState(AppPermission permission);
 
   bool get isMicrophoneActive;
+
+  /// Whether the running microphone gives no signal at all, as when the phone's
+  /// microphone switch is off. [acoustic] is then null.
+  bool get isMicrophoneSilent;
   AcousticSnapshot? get acoustic;
   AcousticWeighting get weighting;
 
