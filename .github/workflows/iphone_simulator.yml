@@ -1,0 +1,77 @@
+name: iPhone Simulator
+
+on:
+  push:
+    branches: ['iphone-*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  simulator:
+    name: Run the app on a simulated iPhone
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      PERMISSION_NOTIFICATIONS: '0'
+      BYPASS_PERMISSION_LOCATION_ALWAYS: '1'
+      APP_ID: com.physsense.physSense
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.50.1'
+          cache: true
+
+      - run: flutter pub get --enforce-lockfile
+
+      - name: Start a simulated iPhone
+        run: |
+          id=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print([p["udid"] for r in sorted(d) if "iOS-26" in r for p in d[r] if p["name"]=="iPhone 17"][-1])')
+          echo "SIMULATOR=$id" >> "$GITHUB_ENV"
+          xcrun simctl boot "$id"
+          xcrun simctl bootstatus "$id"
+
+      - run: flutter build ios --simulator --debug --dart-define-from-file=release.json
+
+      # Permission prompts belong to iOS, so a Flutter test cannot answer them.
+      # The place is a public landmark: India Gate, New Delhi.
+      - name: Install and allow location and microphone
+        run: |
+          xcrun simctl install "$SIMULATOR" build/ios/iphonesimulator/Runner.app
+          xcrun simctl privacy "$SIMULATOR" grant location "$APP_ID"
+          xcrun simctl privacy "$SIMULATOR" grant microphone "$APP_ID"
+          xcrun simctl location "$SIMULATOR" set 28.6129,77.2295
+
+      - name: Walk through the app
+        run: >
+          flutter drive -d "$SIMULATOR"
+          --driver=test_driver/integration_test.dart
+          --target=integration_test/app_test.dart
+          --dart-define-from-file=release.json
+
+      - name: Last screen, for a failed walk
+        if: failure()
+        run: |
+          mkdir -p build/screenshots
+          xcrun simctl io "$SIMULATOR" screenshot build/screenshots/last.png
+
+      - name: Test the Swift conversions
+        if: success() || failure()
+        run: >
+          xcodebuild test -quiet -workspace ios/Runner.xcworkspace
+          -scheme Runner -destination "id=$SIMULATOR"
+
+      - uses: actions/upload-artifact@v7
+        if: success() || failure()
+        with:
+          name: iphone-screenshots
+          path: build/screenshots
+          retention-days: 7
