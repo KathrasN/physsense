@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <base href="/physsense/">
+  <meta charset="UTF-8">
+  <!-- The browser itself then refuses any other address. tool/build_web.sh
+       fills in the station server. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; manifest-src 'self'; connect-src 'self' https://api.open-meteo.com https://air-quality-api.open-meteo.com https://physsense.kathras-apps.workers.dev; base-uri 'self'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Sound level, motion, compass, weather and air quality in your browser. No account, ads or tracking.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="PhysSense">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="manifest" href="manifest.json">
+  <title>PhysSense</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body { margin: 0; font: 17px/1.5 system-ui, sans-serif; }
+    #loading { position: fixed; inset: 0; display: grid; place-items: center; }
+  </style>
+</head>
+<body>
+  <p id="loading">Loading PhysSense</p>
+  <noscript>PhysSense needs JavaScript.</noscript>
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>
