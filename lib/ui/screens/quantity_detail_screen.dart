@@ -82,7 +82,13 @@ class _Live extends StatelessWidget {
     QuantityKind.dominantFrequency => AppPermission.microphone,
     // On iOS the barometer sits behind the same motion permission as steps.
     QuantityKind.stepCadence ||
-    QuantityKind.barometricPressure => AppPermission.activityRecognition,
+    QuantityKind.barometricPressure ||
+    // Safari asks before it shares any motion.
+    QuantityKind.acceleration ||
+    QuantityKind.vibration ||
+    QuantityKind.tilt ||
+    QuantityKind.gyroscope ||
+    QuantityKind.heading => AppPermission.activityRecognition,
     QuantityKind.ambientLight => AppPermission.camera,
     _ => AppPermission.location,
   };

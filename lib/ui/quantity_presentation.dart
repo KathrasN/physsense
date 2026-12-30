@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../core/app_platform.dart';
 import '../core/models/quantity.dart';
 import '../core/physics/physics.dart';
 
@@ -319,6 +320,7 @@ String statusLabel(CapabilityStatus s) => switch (s) {
   CapabilityStatus.available => 'Available',
   CapabilityStatus.unavailableHardware => 'Not on this device',
   CapabilityStatus.permissionRequired => 'Permission needed',
-  CapabilityStatus.restrictedByOs => 'Not allowed by the system',
+  CapabilityStatus.restrictedByOs =>
+    isWebApp ? 'Not available in a browser' : 'Not allowed by the system',
   CapabilityStatus.offlineOrUnavailable => 'No data right now',
 };

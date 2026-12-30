@@ -8,7 +8,7 @@ It is an educational tool, not a certified instrument. Do not use it for medical
 
 **Android 7.0 or later:** get `PhysSense-1.0.1.apk` from [Releases](https://github.com/KathrasN/physsense/releases/latest) and open it on the phone. Android asks you to allow installs from your browser or file manager first. The app is not on Google Play, so the phone may warn that it does not know the developer.
 
-There is no iPhone version to download.
+There is no iPhone version to download. On an iPhone or a computer, open the web version: <https://kathrasn.github.io/physsense/>. It has fewer readings.
 
 ## Status
 
@@ -122,6 +122,16 @@ flutter build apk --debug
 ```
 
 Release builds are signed with the key described by `android/key.properties`. Make one with `tool/make_signing_key.sh`. Without that file they use the debug key, which Google Play rejects. See the [Play Store checklist](docs/PLAY_STORE_CHECKLIST.md).
+
+### Web
+
+```bash
+tool/build_web.sh
+```
+
+puts a website in `build/web`. For a site in a subfolder, give its path: `tool/build_web.sh /physsense/`. Browsers share motion, location and the microphone only with `https` pages and `localhost`.
+
+It shows sound, motion, tilt, heading, altitude and outdoor conditions. Browsers do not share air pressure, light, magnetic field, steps, heat, battery temperature or signal strength, and the app says so. The browser code is in `lib/platform/web`. Station data needs the current `server/worker.js` on the server, because browsers refuse answers from servers that do not allow them.
 
 ### iOS
 

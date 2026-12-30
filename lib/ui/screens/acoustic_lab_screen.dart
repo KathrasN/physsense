@@ -363,6 +363,7 @@ class _Figures extends StatelessWidget {
     'VOICE_RECOGNITION' => 'Voice recognition',
     'MIC' => 'Standard, the phone may adjust the level',
     'iOS_MEASUREMENT' => 'Measurement mode',
+    'BROWSER' => 'Browser, which may adjust the level',
     _ => raw,
   };
 

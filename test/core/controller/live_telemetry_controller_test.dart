@@ -1142,6 +1142,35 @@ void main() {
       expect(rig.location.fixes.hasListener, isFalse);
     }, granted: location);
 
+    rigTest('missing air quality is asked for again after a minute', (
+      rig,
+      async,
+    ) {
+      rig.location.fix = rig.fix();
+      rig.environment.snapshot = EnvironmentalSnapshot(
+        fetchedAt: rig.now,
+        temperatureC: 14,
+      );
+      rig.start();
+      void next(Duration wait) {
+        async.elapse(wait);
+        rig.location.fixes.add(rig.fix());
+        async.flushMicrotasks();
+      }
+
+      next(const Duration(seconds: 30));
+      expect(rig.environment.calls, hasLength(1));
+      rig.environment.snapshot = EnvironmentalSnapshot(
+        fetchedAt: rig.now,
+        temperatureC: 14,
+        airQuality: 154,
+      );
+      next(const Duration(seconds: 40));
+      expect(rig.environment.calls, hasLength(2));
+      next(const Duration(minutes: 2));
+      expect(rig.environment.calls, hasLength(2));
+    }, granted: location);
+
     rigTest('satellite heights are averaged by accuracy', (rig, async) {
       rig.bridge.injectFault(
         SensorSource.pressure,
