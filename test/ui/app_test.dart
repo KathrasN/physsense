@@ -6,6 +6,7 @@ import 'package:phys_sense/ui/screens/acoustic_lab_screen.dart';
 import 'package:phys_sense/ui/screens/calibration_screen.dart';
 import 'package:phys_sense/ui/screens/compliance_disclaimer_screen.dart';
 import 'package:phys_sense/ui/screens/dashboard_screen.dart';
+import 'package:phys_sense/ui/screens/first_setup_screen.dart';
 import 'package:phys_sense/ui/screens/hardware_matrix_screen.dart';
 
 import '../support/fake_telemetry_controller.dart';
@@ -71,6 +72,10 @@ void main() {
     await c.updateCalibration(
       c.calibration.copyWith(acknowledgedDisclaimer: true),
     );
+    await tester.pumpAndSettle();
+    expect(find.byType(FirstSetupScreen), findsOneWidget);
+    expect(find.byType(NavigationBar), findsNothing);
+    await tester.tap(find.text('Skip setup'));
     await tester.pumpAndSettle();
     expect(find.byType(DashboardScreen), findsOneWidget);
   });

@@ -46,6 +46,19 @@ const double _tiltSigma = 4;
 /// temperature, and the sensor not being exactly square to the case.
 const double _calibratedAccelerationSigma = 0.1;
 const double _calibratedTiltSigma = 1;
+
+/// Several times what a good calibration leaves, plus the 0.3 % by which
+/// gravity varies over the Earth.
+const double _driftLimit = 0.3;
+
+/// Longer than a lift or a car keeps a phone both steady and off 1 g.
+const Duration _driftTime = Duration(seconds: 5);
+
+/// RMS in m/s²; a phone lying on a table stays below it.
+const double _restVibration = 0.08;
+const String _driftNote =
+    'The sensor has drifted since you calibrated it. Calibrate it again in '
+    'Settings.';
 const String _biasNote =
     'Not calibrated. At rest the true value is about 9.8 m/s², so any '
     'difference is the offset of this sensor. Settings can remove it.';
@@ -624,17 +637,44 @@ class LiveTelemetryController extends TelemetryController {
     final last = _vibration.lastOrNull;
     if (last != null && !_isWithin(last.at, now, _vectorMaxAge)) {
       _vibration.clear();
+      _offGravitySince = null;
     }
     _vibration.add((at: now, magnitude: magnitude(s.x, s.y, s.z)));
     while (now.difference(_vibration.first.at) > _vibrationWindow) {
       _vibration.removeFirst();
     }
+    _checkDrift(now);
     _updated(const [
       QuantityKind.acceleration,
       QuantityKind.vibration,
       QuantityKind.tilt,
     ]);
   }
+
+  DateTime? _offGravitySince;
+  bool _motionDrifted = false;
+
+  @override
+  bool get motionCalibrationDrifted => _motionDrifted;
+
+  void _checkDrift(DateTime now) {
+    if (_calibration.accelerometer == null || _motionDrifted) return;
+    final off = magnitude(_gravity.x, _gravity.y, _gravity.z) - standardGravity;
+    if (off.abs() < _driftLimit ||
+        vibrationRms([for (final v in _vibration) v.magnitude]) >
+            _restVibration) {
+      _offGravitySince = null;
+      return;
+    }
+    final since = _offGravitySince ??= now;
+    if (now.difference(since) < _driftTime) return;
+    _motionDrifted = true;
+    _notify();
+  }
+
+  /// Whether readings can claim the accuracy of a calibrated sensor.
+  bool get _motionCalibrated =>
+      _calibration.accelerometer != null && !_motionDrifted;
 
   @override
   Set<PhoneSide>? get motionCalibration => _calibrator?.captured;
@@ -1160,6 +1200,12 @@ class LiveTelemetryController extends TelemetryController {
     _calibrationChanged = true;
     final trimChange = profile.micTrimDb - previous.micTrimDb;
     if (trimChange != 0) _acoustic = _acoustic?._adjusted(shiftDb: trimChange);
+    // Any settings change makes a new object. Forgetting drift too often only
+    // costs another five seconds at rest.
+    if (!identical(profile.accelerometer, previous.accelerometer)) {
+      _offGravitySince = null;
+      _motionDrifted = false;
+    }
     if (profile.enableCameraLuxProxy != previous.enableCameraLuxProxy) {
       _errors.remove(SensorSource.cameraExposure);
       _syncCamera();
@@ -1201,10 +1247,14 @@ class LiveTelemetryController extends TelemetryController {
       _acceleration,
       _gravity.at,
       'Accelerometer',
-      uncertainty: _calibration.accelerometer == null
-          ? _accelerationSigma
-          : _calibratedAccelerationSigma,
-      note: _calibration.accelerometer == null ? _biasNote : null,
+      uncertainty: _motionCalibrated
+          ? _calibratedAccelerationSigma
+          : _accelerationSigma,
+      note: _motionDrifted
+          ? _driftNote
+          : _motionCalibrated
+          ? null
+          : _biasNote,
     ),
     QuantityKind.gyroscope => _vectorReading(
       kind,
@@ -1430,6 +1480,7 @@ class LiveTelemetryController extends TelemetryController {
     final sound = _acoustic;
     if (sound == null) return _emptySound(QuantityKind.acousticSpl);
     final isTrimmed = _calibration.micTrimDb != 0;
+    final trimmedError = _calibration.micReference.errorDb;
     final letter = switch (_weighting) {
       AcousticWeighting.aWeighted => 'A',
       AcousticWeighting.cWeighted => 'C',
@@ -1446,13 +1497,13 @@ class LiveTelemetryController extends TelemetryController {
         'dBC': sound.splC,
         'dBZ': sound.splZ,
       },
-      uncertainty: isTrimmed ? 3 : 10,
+      uncertainty: isTrimmed ? trimmedError : 10,
       isClipped: sound.isClipped,
       note: [
         if (sound.isClipped) 'Too loud for the microphone: reads low.',
         if (isTrimmed)
-          'Adjusted by you. Still about ±3 dB, and more at other pitches or '
-              'levels.'
+          'Adjusted by you. Still about ±${trimmedError.round()} dB, and more '
+              'at other pitches or levels.'
         else
           'Not calibrated: can be off by 10 dB.',
       ].join(' '),
@@ -1653,9 +1704,8 @@ class LiveTelemetryController extends TelemetryController {
       label,
       _acceleration!.timestamp,
       secondary: {'pitch': angles.pitch, 'roll': angles.roll},
-      uncertainty: _calibration.accelerometer == null
-          ? _tiltSigma
-          : _calibratedTiltSigma,
+      uncertainty: _motionCalibrated ? _calibratedTiltSigma : _tiltSigma,
+      note: _motionDrifted ? _driftNote : null,
     );
   }
 

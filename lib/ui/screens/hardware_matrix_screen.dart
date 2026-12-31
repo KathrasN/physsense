@@ -109,6 +109,8 @@ _SourceInfo _infoFor(SensorSource s) => switch (s) {
   ),
 };
 
+String sensorName(SensorSource s) => _infoFor(s).name;
+
 String _missingText(SensorSource source, CapabilityStatus? status) {
   if (!isWebApp || source == SensorSource.microphone) {
     return _infoFor(source).missing;

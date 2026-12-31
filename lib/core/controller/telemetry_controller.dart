@@ -83,6 +83,9 @@ abstract class TelemetryController extends ChangeNotifier {
   /// Whether the last accelerometer calibration ended without a usable result.
   bool get motionCalibrationFailed;
 
+  /// Whether the calibrated accelerometer no longer reads gravity at rest.
+  bool get motionCalibrationDrifted;
+
   /// Runs until every side has faced up at rest, then saves the correction.
   void startMotionCalibration();
   void cancelMotionCalibration();

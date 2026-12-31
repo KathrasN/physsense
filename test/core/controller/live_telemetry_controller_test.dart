@@ -1330,6 +1330,42 @@ void main() {
       expect(rig.read(QuantityKind.tilt).value, closeTo(0, 0.01));
     });
 
+    rigTest('says when a calibrated sensor has drifted', (rig, async) {
+      rig.store.stored = CalibrationProfile(
+        accelerometer: AccelerometerCorrection.fromJson(const [
+          0.2,
+          -0.3,
+          0.7,
+          1,
+          1,
+          1,
+        ]),
+      );
+      expect(rig.store.stored.accelerometer, isNotNull);
+      rig.start();
+      const g = 9.80665;
+      for (var i = 0; i < 5; i++) {
+        rest(rig, async, 0, 0, g);
+      }
+      expect(rig.controller.motionCalibrationDrifted, isFalse);
+
+      // Moving is not drift.
+      for (var i = 0; i < 500; i++) {
+        rig.accelerate(0, 0, g + (i.isEven ? 3 : 1));
+        async.elapse(_ms * 20);
+      }
+      expect(rig.controller.motionCalibrationDrifted, isFalse);
+
+      for (var i = 0; i < 5; i++) {
+        rest(rig, async, 0, 0, g + 0.5);
+      }
+      expect(rig.controller.motionCalibrationDrifted, isTrue);
+      final r = rig.read(QuantityKind.acceleration);
+      expect(r.uncertaintyEstimate, 0.8);
+      expect(r.confidenceNote, contains('drifted'));
+      expect(rig.read(QuantityKind.tilt).uncertaintyEstimate, 4);
+    });
+
     rigTest('cancelling changes nothing', (rig, async) {
       rig.start();
       rig.controller.startMotionCalibration();

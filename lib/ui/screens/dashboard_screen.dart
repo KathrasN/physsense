@@ -204,6 +204,25 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
             const SizedBox(height: 12),
           ],
+          ControllerSelector<bool>(
+            listenable: _c,
+            select: () => _c.motionCalibrationDrifted,
+            builder: (context, drifted) => drifted
+                ? const Padding(
+                    padding: EdgeInsets.only(bottom: 12),
+                    child: Card(
+                      child: Padding(
+                        padding: EdgeInsets.all(12),
+                        child: Text(
+                          'Acceleration and tilt have drifted since you '
+                          'calibrated them. Calibrate the accelerometer again '
+                          'in Settings.',
+                        ),
+                      ),
+                    ),
+                  )
+                : const SizedBox.shrink(),
+          ),
           RecordPanel(controller: _c),
           if (onDevice.isNotEmpty) ...[
             const _SectionHeader(

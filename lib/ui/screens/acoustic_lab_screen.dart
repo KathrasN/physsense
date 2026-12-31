@@ -145,7 +145,8 @@ class _AcousticLabScreenState extends State<AcousticLabScreen> {
                         title: 'Uncalibrated microphone',
                         body:
                             'Levels are typically 3 to 10 dB off. To improve '
-                            'them, match a sound level meter in Settings.',
+                            'them, match a sound level meter, an iPhone or an '
+                            'Apple Watch in Settings.',
                       ),
                     )
                   : const SizedBox.shrink(),

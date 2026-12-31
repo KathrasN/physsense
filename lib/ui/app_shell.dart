@@ -7,30 +7,35 @@ import 'screens/acoustic_lab_screen.dart';
 import 'screens/calibration_screen.dart' show CalibrationScreen;
 import 'screens/compliance_disclaimer_screen.dart';
 import 'screens/dashboard_screen.dart';
+import 'screens/first_setup_screen.dart';
 import 'screens/hardware_matrix_screen.dart';
 import 'widgets/controller_selector.dart';
 
-/// Loading, then the first-run notice, then the tabs.
+/// Loading, then the first-run notice and setup, then the tabs.
 class AppShell extends StatelessWidget {
   const AppShell({super.key, required this.controller});
   final TelemetryController controller;
 
   @override
-  Widget build(BuildContext context) => ControllerSelector<(bool, bool)>(
+  Widget build(BuildContext context) => ControllerSelector<(bool, bool, bool)>(
     listenable: controller,
-    select: () =>
-        (controller.isReady, controller.calibration.acknowledgedDisclaimer),
+    select: () => (
+      controller.isReady,
+      controller.calibration.acknowledgedDisclaimer,
+      controller.calibration.setupDone,
+    ),
     builder: (context, s) => switch (s) {
-      (false, _) => const Scaffold(
+      (false, _, _) => const Scaffold(
         body: Center(
           child: CircularProgressIndicator(semanticsLabel: 'Starting'),
         ),
       ),
-      (true, false) => ComplianceDisclaimerScreen(
+      (true, false, _) => ComplianceDisclaimerScreen(
         controller: controller,
         firstRun: true,
       ),
-      (true, true) => _Tabs(controller: controller),
+      (true, true, false) => FirstSetupScreen(controller: controller),
+      (true, true, true) => _Tabs(controller: controller),
     },
   );
 }

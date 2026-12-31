@@ -6,6 +6,8 @@ import 'package:phys_sense/core/models/models.dart';
 void main() {
   const custom = CalibrationProfile(
     micTrimDb: -4.5,
+    micReference: MicReference.phoneOrWatch,
+    setupDone: true,
     qnhPressureHpa: 998.2,
     useAutoQnh: false,
     unitSystem: UnitSystem.imperial,
@@ -19,6 +21,8 @@ void main() {
         jsonDecode(jsonEncode(custom.toJson())) as Map<String, Object?>;
     final p = CalibrationProfile.fromJson(json);
     expect(p.micTrimDb, -4.5);
+    expect(p.micReference, MicReference.phoneOrWatch);
+    expect(p.setupDone, isTrue);
     expect(p.qnhPressureHpa, 998.2);
     expect(p.useAutoQnh, isFalse);
     expect(p.unitSystem, UnitSystem.imperial);
@@ -29,6 +33,8 @@ void main() {
   test('empty JSON gives the defaults', () {
     final p = CalibrationProfile.fromJson({});
     expect(p.micTrimDb, 0);
+    expect(p.micReference, MicReference.meter);
+    expect(p.setupDone, isFalse);
     expect(p.qnhPressureHpa, 1013.25);
     expect(p.useAutoQnh, isTrue);
     expect(p.unitSystem, UnitSystem.metric);
@@ -39,6 +45,7 @@ void main() {
   test('mistyped fields fall back to defaults', () {
     final p = CalibrationProfile.fromJson({
       'micTrimDb': 'loud',
+      'micReference': 7,
       'qnhPressureHpa': null,
       'useAutoQnh': 1,
       'unitSystem': 'furlongs',

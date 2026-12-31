@@ -1,6 +1,6 @@
 # PhysSense privacy policy
 
-**Effective date:** 30 December 2026
+**Effective date:** 31 December 2026
 **App:** PhysSense (Android `com.physsense.phys_sense`, iOS `com.physsense.physSense`) and its web version
 **Published by:** Kathras
 **Contact:** restingphilosopher@gmail.com
@@ -73,7 +73,7 @@ As with any website, Open-Meteo and the server see your IP address and standard 
 
 ## What is stored on your phone
 
-- **Settings:** microphone trim, accelerometer calibration, sea-level pressure, units, the camera light choice and whether you accepted the first-run notice. Android backup and device transfer are turned off for the app. On iOS, settings may be included in your device backups.
+- **Settings:** microphone trim and the kind of device it was matched to, accelerometer calibration, sea-level pressure, units, the camera light choice and whether you accepted the first-run notice and finished or skipped the setup. Android backup and device transfer are turned off for the app. On iOS, settings may be included in your device backups.
 - **Outdoor data and history graphs:** in memory only, gone when the app closes.
 - **Recordings:** in memory until you export them. They contain sensor readings, times and outdoor values, but no sound, coordinates or station names. Values such as altitude and weather could still hint at where you were.
 - **Exported files:** when you export, the app writes a file to its temporary storage and opens the system share sheet. You choose where it goes. The app deletes earlier exports when you make a new one, so the latest file can remain until then, or until the system clears temporary files.

@@ -45,6 +45,7 @@ class FakeTelemetryController extends TelemetryController {
   @override
   CalibrationProfile calibration = const CalibrationProfile(
     acknowledgedDisclaimer: true,
+    setupDone: true,
   );
   @override
   Map<SensorSource, CapabilityStatus> capabilities = {};
@@ -68,6 +69,8 @@ class FakeTelemetryController extends TelemetryController {
   Set<PhoneSide>? motionCalibration;
   @override
   bool motionCalibrationFailed = false;
+  @override
+  bool motionCalibrationDrifted = false;
   @override
   String? environmentError;
   @override

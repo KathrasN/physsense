@@ -62,13 +62,15 @@ The Sensors tab shows what the current phone offers, and why anything is missing
 
 Plus/minus figures in the app are rules of thumb built into the code, not results of measuring your phone. See [docs/SENSOR_ACCURACY_LIMITS.md](docs/SENSOR_ACCURACY_LIMITS.md) for the reasons behind them.
 
+**Quick setup.** On first launch the Android app shows which sensors the phone has, then offers to use your location for altitude and outdoor data, and to calibrate the accelerometer, compass and microphone. Every step can be skipped, and Settings can run the setup again.
+
 **Sound.** The app converts the digital level to dB SPL with a nominal sensitivity for the capture path in use, plus your trim:
 
 `dB SPL = weighted dBFS + nominal sensitivity + trim`
 
-The trim starts at 0, which means uncalibrated; the app then shows ±10 dB. To calibrate, hold a sound level meter next to the phone, play steady noise at about 60 to 80 dB, and enter the meter's reading in Settings. The app then shows ±3 dB. A, C and Z weighting are available.
+The trim starts at 0, which means uncalibrated; the app then shows ±10 dB. To calibrate, play steady noise at about 60 to 80 dB, hold a better device next to the phone, and enter its reading in Settings. With a sound level meter the app then shows ±3 dB. With an iPhone running the free NIOSH Sound Level Meter app, or an Apple Watch, it shows ±5 dB. A, C and Z weighting are available.
 
-**Acceleration, tilt and heading.** The accelerometer calibration in Settings removes the sensor's constant error. It takes about a minute: hold the phone still on each of its six sides.
+**Acceleration, tilt and heading.** The accelerometer calibration in Settings removes the sensor's constant error. It takes about a minute: hold the phone still on each of its six sides. The app asks you to repeat it if the sensor drifts.
 
 **Altitude.** Pressure becomes altitude only with a sea-level reference pressure (QNH). The app takes it from Open-Meteo, from a value you type, or from a known altitude that you enter. With none of these it assumes 1013.25 hPa and warns that the result can be off by 100 m or more.
 
