@@ -30,6 +30,20 @@ void main() {
     await binding.takeScreenshot('1_notice');
     await tester.tap(find.text('I understand'));
 
+    // The simulator has only the steps that need no motion sensor.
+    await waitFor(tester, find.text('What this device can measure'));
+    await wait(tester, 1);
+    await binding.takeScreenshot('1a_setup_sensors');
+    await tester.tap(find.text('Next'));
+    await waitFor(tester, find.text('Altitude and outdoor data'));
+    await wait(tester, 1);
+    await binding.takeScreenshot('1b_setup_location');
+    await tester.tap(find.text('Next'));
+    await waitFor(tester, find.text('Sound level'));
+    await wait(tester, 1);
+    await binding.takeScreenshot('1c_setup_sound');
+    await tester.tap(find.text('Start measuring'));
+
     await waitFor(tester, find.text('Outdoor temperature'));
     await wait(tester, 5);
     await binding.takeScreenshot('2_dashboard');
