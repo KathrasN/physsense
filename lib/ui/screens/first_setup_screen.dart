@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/app_platform.dart';
 import '../../core/controller/telemetry_controller.dart';
 import '../../core/models/models.dart';
 import '../../core/services/sensor_bridge.dart';
@@ -30,8 +31,11 @@ class _FirstSetupScreenState extends State<FirstSetupScreen> {
 
   bool _has(SensorSource s) => _c.capabilities[s] == CapabilityStatus.available;
 
-  // Fixed at the start, so that a step cannot vanish under the user.
-  late final List<_Step> _steps = [
+  // Fixed after the first step, where a permission can still add some, so that
+  // a step cannot vanish under the user.
+  late List<_Step> _steps;
+
+  List<_Step> _findSteps() => [
     _Step.sensors,
     _Step.location,
     if (_has(SensorSource.accelerometer)) _Step.motion,
@@ -44,13 +48,21 @@ class _FirstSetupScreenState extends State<FirstSetupScreen> {
       _Step.sound,
   ];
 
+  void _next() {
+    final steps = _index == 0 ? _findSteps() : _steps;
+    setState(() {
+      _steps = steps;
+      _index++;
+    });
+  }
+
   void _finish() =>
       unawaited(_c.updateCalibration(_c.calibration.copyWith(setupDone: true)));
 
   @override
   Widget build(BuildContext context) {
-    final step = _steps[_index];
-    final isLast = _index == _steps.length - 1;
+    final step = _index == 0 ? _Step.sensors : _steps[_index];
+    final isLast = _index > 0 && _index == _steps.length - 1;
     final theme = Theme.of(context);
     return PopScope(
       canPop: _index == 0,
@@ -69,9 +81,13 @@ class _FirstSetupScreenState extends State<FirstSetupScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                'Step ${_index + 1} of ${_steps.length}',
-                style: theme.textTheme.bodySmall,
+              ControllerSelector(
+                listenable: _c,
+                select: () => (_index == 0 ? _findSteps() : _steps).length,
+                builder: (context, count) => Text(
+                  'Step ${_index + 1} of $count',
+                  style: theme.textTheme.bodySmall,
+                ),
               ),
               const SizedBox(height: 4),
               Semantics(
@@ -102,7 +118,7 @@ class _FirstSetupScreenState extends State<FirstSetupScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               FilledButton(
-                onPressed: isLast ? _finish : () => setState(() => _index++),
+                onPressed: isLast ? _finish : _next,
                 child: Text(isLast ? 'Start measuring' : 'Next'),
               ),
               if (!isLast)
@@ -124,23 +140,63 @@ class _Sensors extends StatelessWidget {
       if (test(value)) sensorName(key),
   ].join(', ');
 
+  static bool _missing(CapabilityStatus s) =>
+      s == CapabilityStatus.unavailableHardware ||
+      s == CapabilityStatus.restrictedByOs;
+
+  /// Safari asks before it shares motion, and iPhones before the barometer.
+  bool get _mustAsk =>
+      const [
+        SensorSource.accelerometer,
+        SensorSource.compass,
+        SensorSource.pressure,
+      ].any(
+        (s) =>
+            controller.capabilities[s] == CapabilityStatus.permissionRequired,
+      );
+
   @override
-  Widget build(BuildContext context) {
-    bool missing(CapabilityStatus s) =>
-        s == CapabilityStatus.unavailableHardware ||
-        s == CapabilityStatus.restrictedByOs;
-    final found = _names((s) => !missing(s));
-    final absent = _names(missing);
-    return Text(
-      [
-        if (found.isNotEmpty) 'Found: $found.',
-        if (absent.isNotEmpty) 'Not available here: $absent.',
-        'The next steps make the readings more accurate on this device. They '
-            'take about three minutes. Each one is optional, and you can do '
-            'them later in Settings.',
-      ].join('\n\n'),
-    );
-  }
+  Widget build(BuildContext context) => ControllerSelector(
+    listenable: controller,
+    select: () => (_names((s) => !_missing(s)), _names(_missing), _mustAsk),
+    builder: (context, s) {
+      final (found, absent, mustAsk) = s;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            [
+              if (found.isNotEmpty) 'Found: $found.',
+              if (absent.isNotEmpty) 'Not available here: $absent.',
+              'The next steps make the readings more accurate on this device. '
+                  'They take about three minutes. Each one is optional, and '
+                  'you can do them later in Settings.',
+              if (mustAsk)
+                isWebApp
+                    ? 'Your browser asks before it shares the motion sensors. '
+                          'Allow them now to calibrate them.'
+                    : 'The barometer and step counter need your permission.',
+            ].join('\n\n'),
+          ),
+          if (mustAsk) ...[
+            const SizedBox(height: 16),
+            OutlinedButton(
+              onPressed: () => unawaited(
+                ensurePermission(
+                  context,
+                  controller,
+                  AppPermission.activityRecognition,
+                ),
+              ),
+              child: Text(
+                isWebApp ? 'Use motion sensors' : 'Use barometer and steps',
+              ),
+            ),
+          ],
+        ],
+      );
+    },
+  );
 }
 
 class _Location extends StatelessWidget {
@@ -175,9 +231,9 @@ class _Location extends StatelessWidget {
                       'the sea-level pressure near you. With your location the '
                       'app looks it up and keeps it current. Outdoor '
                       'temperature and air quality use it too.'
-                : 'This device has no barometer, so altitude comes from its '
-                      'location. Outdoor temperature and air quality use it '
-                      'too.',
+                : 'There is no barometer reading here, so altitude comes from '
+                      'your location. Outdoor temperature and air quality use '
+                      'it too.',
           ),
           const SizedBox(height: 16),
           if (!granted)

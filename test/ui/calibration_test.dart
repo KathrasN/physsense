@@ -169,7 +169,7 @@ void main() {
       }
       await tester.pump();
       // 100 dB is too old; the mean of 10^6 and 10^8 is 77.03 dB.
-      expect(find.textContaining('This phone reads 77.0 dBA'), findsOneWidget);
+      expect(find.textContaining('This device reads 77.0 dBA'), findsOneWidget);
       await enter(tester, 'Its reading', '70', 'Match');
       expect(c.calibration.micTrimDb, -7);
     });
