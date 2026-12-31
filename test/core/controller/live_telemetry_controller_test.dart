@@ -900,6 +900,50 @@ void main() {
       expect(rig.read(QuantityKind.acousticSpl).isClipped, isTrue);
     }, granted: microphone);
 
+    rigTest('a muted microphone gives no level', (rig, async) {
+      void hear(double amplitude) {
+        rig.bridge.audioFeed.add(
+          AudioFrame(
+            samples: ReplaySensorBridge.sine(
+              frequencyHz: 1000,
+              amplitude: amplitude,
+              sampleRateHz: 48000,
+              length: 24000,
+            ),
+            sampleRateHz: 48000,
+            source: 'REPLAY',
+            nominalSplAtFullScale: 120,
+            timestamp: rig.now,
+          ),
+        );
+      }
+
+      rig.start();
+      unawaited(rig.controller.startMicrophone());
+      async.flushMicrotasks();
+      hear(0);
+      expect(rig.controller.acoustic, isNull);
+      expect(rig.controller.isMicrophoneSilent, isFalse);
+      hear(0);
+      expect(rig.controller.isMicrophoneSilent, isTrue);
+      final reading = rig.read(QuantityKind.acousticSpl);
+      expect(reading.value, isNull);
+      expect(reading.confidenceNote, contains('No sound'));
+
+      hear(0.1);
+      hear(0.1);
+      expect(rig.controller.isMicrophoneSilent, isFalse);
+      expect(rig.controller.acoustic!.splA, closeTo(97, 0.5));
+
+      // A short gap is not a mute.
+      hear(0);
+      expect(rig.controller.acoustic, isNotNull);
+      hear(0);
+      expect(rig.controller.acoustic, isNull);
+      unawaited(rig.controller.stopMicrophone());
+      expect(rig.controller.isMicrophoneSilent, isFalse);
+    }, granted: microphone);
+
     rigTest('losing the microphone turns it off', (rig, async) {
       rig.start();
       listenTo(rig, async);
@@ -1142,6 +1186,35 @@ void main() {
       expect(rig.location.fixes.hasListener, isFalse);
     }, granted: location);
 
+    rigTest('missing air quality is asked for again after a minute', (
+      rig,
+      async,
+    ) {
+      rig.location.fix = rig.fix();
+      rig.environment.snapshot = EnvironmentalSnapshot(
+        fetchedAt: rig.now,
+        temperatureC: 14,
+      );
+      rig.start();
+      void next(Duration wait) {
+        async.elapse(wait);
+        rig.location.fixes.add(rig.fix());
+        async.flushMicrotasks();
+      }
+
+      next(const Duration(seconds: 30));
+      expect(rig.environment.calls, hasLength(1));
+      rig.environment.snapshot = EnvironmentalSnapshot(
+        fetchedAt: rig.now,
+        temperatureC: 14,
+        airQuality: 154,
+      );
+      next(const Duration(seconds: 40));
+      expect(rig.environment.calls, hasLength(2));
+      next(const Duration(minutes: 2));
+      expect(rig.environment.calls, hasLength(2));
+    }, granted: location);
+
     rigTest('satellite heights are averaged by accuracy', (rig, async) {
       rig.bridge.injectFault(
         SensorSource.pressure,
@@ -1255,6 +1328,42 @@ void main() {
       expect(r.value, closeTo(g, 1e-6));
       expect(r.uncertaintyEstimate, 0.1);
       expect(rig.read(QuantityKind.tilt).value, closeTo(0, 0.01));
+    });
+
+    rigTest('says when a calibrated sensor has drifted', (rig, async) {
+      rig.store.stored = CalibrationProfile(
+        accelerometer: AccelerometerCorrection.fromJson(const [
+          0.2,
+          -0.3,
+          0.7,
+          1,
+          1,
+          1,
+        ]),
+      );
+      expect(rig.store.stored.accelerometer, isNotNull);
+      rig.start();
+      const g = 9.80665;
+      for (var i = 0; i < 5; i++) {
+        rest(rig, async, 0, 0, g);
+      }
+      expect(rig.controller.motionCalibrationDrifted, isFalse);
+
+      // Moving is not drift.
+      for (var i = 0; i < 500; i++) {
+        rig.accelerate(0, 0, g + (i.isEven ? 3 : 1));
+        async.elapse(_ms * 20);
+      }
+      expect(rig.controller.motionCalibrationDrifted, isFalse);
+
+      for (var i = 0; i < 5; i++) {
+        rest(rig, async, 0, 0, g + 0.5);
+      }
+      expect(rig.controller.motionCalibrationDrifted, isTrue);
+      final r = rig.read(QuantityKind.acceleration);
+      expect(r.uncertaintyEstimate, 0.8);
+      expect(r.confidenceNote, contains('drifted'));
+      expect(rig.read(QuantityKind.tilt).uncertaintyEstimate, 4);
     });
 
     rigTest('cancelling changes nothing', (rig, async) {

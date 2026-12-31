@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/app_platform.dart';
 import '../../core/controller/telemetry_controller.dart';
 import '../../core/models/models.dart';
 import '../../core/physics/physics.dart';
@@ -72,8 +73,8 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
         title: const Text('Reset all settings?'),
         content: const Text(
           'Microphone trim, accelerometer calibration, sea-level pressure, '
-          'units and the camera light estimate go back to their defaults. '
-          'This cannot be undone.',
+          'units and the camera light estimate go back to their defaults, and '
+          'the quick setup is offered again. This cannot be undone.',
         ),
         actions: [
           TextButton(
@@ -97,7 +98,9 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isIos = Theme.of(context).platform == TargetPlatform.iOS;
+    // Browsers do not share camera exposure.
+    final hasCameraLight =
+        !isWebApp && Theme.of(context).platform == TargetPlatform.iOS;
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
       // Not a lazy list: that would drop half-typed entries when scrolled away.
@@ -115,7 +118,7 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
             ),
             _Section(
               title: 'Accelerometer',
-              child: _MotionSection(controller: _controller),
+              child: MotionCalibration(controller: _controller),
             ),
             _Section(
               title: 'Sea-level pressure (QNH)',
@@ -129,7 +132,7 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
               padded: false,
               child: _UnitsSection(controller: _controller),
             ),
-            if (isIos)
+            if (hasCameraLight)
               _Section(
                 title: 'Light',
                 padded: false,
@@ -140,6 +143,17 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
               padded: false,
               child: _AboutSection(controller: _controller),
             ),
+            // AppShell shows the setup in place of the tabs.
+            OutlinedButton.icon(
+              onPressed: () => unawaited(
+                _controller.updateCalibration(
+                  _controller.calibration.copyWith(setupDone: false),
+                ),
+              ),
+              icon: const Icon(Icons.checklist),
+              label: const Text('Run quick setup'),
+            ),
+            const SizedBox(height: 8),
             OutlinedButton.icon(
               onPressed: _confirmReset,
               icon: const Icon(Icons.restart_alt),
@@ -295,10 +309,14 @@ class _MicTrimSectionState extends State<_MicTrimSection> {
   Widget build(BuildContext context) {
     const min = CalibrationProfile.minMicTrimDb;
     const max = CalibrationProfile.maxMicTrimDb;
-    return ControllerSelector<double>(
+    return ControllerSelector<(double, MicReference)>(
       listenable: widget.controller,
-      select: () => widget.controller.calibration.micTrimDb,
-      builder: (context, saved) {
+      select: () => (
+        widget.controller.calibration.micTrimDb,
+        widget.controller.calibration.micReference,
+      ),
+      builder: (context, s) {
+        final (saved, reference) = s;
         final trim = _dragging ?? saved;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -306,9 +324,11 @@ class _MicTrimSectionState extends State<_MicTrimSection> {
             Text(
               saved == 0
                   ? 'Not calibrated. Phone microphones differ by several '
-                        'decibels, so set a trim if you have a sound level '
-                        'meter.'
-                  : '${_signed(saved)} dB is added to every sound level.',
+                        'decibels, so match this one to a better device '
+                        'below.'
+                  : '${_signed(saved)} dB is added to every sound level. '
+                        'Levels are good to about '
+                        '±${reference.errorDb.round()} dB.',
             ),
             const SizedBox(height: 8),
             Slider(
@@ -344,7 +364,7 @@ class _MicTrimSectionState extends State<_MicTrimSection> {
               },
             ),
             const Divider(height: 32),
-            _ReferenceMeter(controller: widget.controller),
+            MicrophoneMatch(controller: widget.controller),
           ],
         );
       },
@@ -352,23 +372,28 @@ class _MicTrimSectionState extends State<_MicTrimSection> {
   }
 }
 
-class _ReferenceMeter extends StatefulWidget {
-  const _ReferenceMeter({required this.controller});
+/// Works out the microphone trim from a device that shows the right level.
+class MicrophoneMatch extends StatefulWidget {
+  const MicrophoneMatch({super.key, required this.controller});
   final TelemetryController controller;
 
   @override
-  State<_ReferenceMeter> createState() => _ReferenceMeterState();
+  State<MicrophoneMatch> createState() => _MicrophoneMatchState();
 }
 
 typedef _LevelSample = ({DateTime time, double untrimmedDb, bool clipped});
 
-class _ReferenceMeterState extends State<_ReferenceMeter> {
+class _MicrophoneMatchState extends State<MicrophoneMatch> {
   static const _window = Duration(seconds: 3);
 
   final List<_LevelSample> _samples = [];
   AcousticSnapshot? _lastSnapshot;
   AcousticWeighting? _weighting;
   bool _startedHere = false;
+
+  /// Starts as the one with the larger error, so that a user who overlooks the
+  /// choice is not promised too much.
+  MicReference _reference = MicReference.phoneOrWatch;
   bool _starting = false;
   bool _wasActive = false;
 
@@ -446,8 +471,17 @@ class _ReferenceMeterState extends State<_ReferenceMeter> {
     return 10 * math.log(energy / _samples.length) / math.ln10;
   }
 
+  /// Phone apps and watches show A-weighted levels.
+  void _useTheirWeighting() {
+    if (_reference == MicReference.phoneOrWatch &&
+        _controller.weighting != AcousticWeighting.aWeighted) {
+      _controller.setWeighting(AcousticWeighting.aWeighted);
+    }
+  }
+
   Future<void> _start() async {
     setState(() => _starting = true);
+    _useTheirWeighting();
     try {
       if (!await ensurePermission(
         context,
@@ -469,7 +503,7 @@ class _ReferenceMeterState extends State<_ReferenceMeter> {
 
   String? _apply(double reference) {
     if (reference < 20 || reference > 130) {
-      return 'Enter the meter reading, from 20 to 130 dB';
+      return 'Enter its reading, from 20 to 130 dB';
     }
     final level = _untrimmedLevel;
     if (level == null) return 'No sound level yet. Try again in a moment.';
@@ -486,7 +520,10 @@ class _ReferenceMeterState extends State<_ReferenceMeter> {
     }
     unawaited(
       _controller.updateCalibration(
-        _controller.calibration.copyWith(micTrimDb: trim),
+        _controller.calibration.copyWith(
+          micTrimDb: trim,
+          micReference: _reference,
+        ),
       ),
     );
     ScaffoldMessenger.of(context).showSnackBar(
@@ -508,13 +545,40 @@ class _ReferenceMeterState extends State<_ReferenceMeter> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Match a reference meter', style: theme.textTheme.titleSmall),
-        const SizedBox(height: 4),
+        Text('Match a better device', style: theme.textTheme.titleSmall),
+        RadioGroup<MicReference>(
+          groupValue: _reference,
+          onChanged: (r) {
+            setState(() => _reference = r!);
+            _useTheirWeighting();
+          },
+          child: const Column(
+            children: [
+              RadioListTile(
+                contentPadding: EdgeInsets.zero,
+                value: MicReference.phoneOrWatch,
+                title: Text('iPhone or Apple Watch (±5 dB)'),
+                subtitle: Text(
+                  'An iPhone with the free NIOSH Sound Level Meter app, the '
+                  'Noise app on an Apple Watch, or a phone that was matched to '
+                  'a sound level meter. Other phone apps are no better than '
+                  'this one.',
+                ),
+              ),
+              RadioListTile(
+                contentPadding: EdgeInsets.zero,
+                value: MicReference.meter,
+                title: Text('Sound level meter (±3 dB)'),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
         Text(
           '1. Play steady noise at a moderate level, about 60 to 80 dB.\n'
-          "2. Hold a sound level meter next to this phone's microphone, set to "
-          '$letter weighting.\n'
-          "3. Type the meter's reading. The app works out the trim.",
+          "2. Hold the other device's microphone next to this phone's. "
+          '${_reference == MicReference.meter ? 'Set it to $letter weighting' : 'Read its level in dBA'}.\n'
+          '3. Type its reading. The app works out the trim.',
         ),
         const SizedBox(height: 12),
         if (active) ...[
@@ -528,10 +592,10 @@ class _ReferenceMeterState extends State<_ReferenceMeter> {
           ),
           const SizedBox(height: 12),
           _NumberEntry(
-            label: 'Meter reading',
+            label: 'Its reading',
             suffix: 'dB$letter',
             text: '',
-            action: 'Match meter',
+            action: 'Match',
             onSubmit: _apply,
           ),
           const SizedBox(height: 8),
@@ -557,15 +621,16 @@ class _ReferenceMeterState extends State<_ReferenceMeter> {
   }
 }
 
-class _MotionSection extends StatefulWidget {
-  const _MotionSection({required this.controller});
+/// Measures the phone at rest on its six sides.
+class MotionCalibration extends StatefulWidget {
+  const MotionCalibration({super.key, required this.controller});
   final TelemetryController controller;
 
   @override
-  State<_MotionSection> createState() => _MotionSectionState();
+  State<MotionCalibration> createState() => _MotionCalibrationState();
 }
 
-class _MotionSectionState extends State<_MotionSection> {
+class _MotionCalibrationState extends State<MotionCalibration> {
   int _captured = 0;
   bool _running = false;
 
@@ -618,9 +683,10 @@ class _MotionSectionState extends State<_MotionSection> {
       _c.motionCalibration?.map((s) => s.name).join(','),
       _c.motionCalibrationFailed,
       _c.calibration.accelerometer != null,
+      _c.motionCalibrationDrifted,
     ),
     builder: (context, s) {
-      final (_, failed, calibrated) = s;
+      final (_, failed, calibrated, drifted) = s;
       final sides = _c.motionCalibration;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -633,6 +699,9 @@ class _MotionSectionState extends State<_MotionSection> {
                 : failed
                 ? 'That did not work: the readings did not fit together. '
                       'Keep the phone still in each position and try again.'
+                : drifted
+                ? 'The sensor has drifted since you calibrated it. Calibrate '
+                      'it again.'
                 : calibrated
                 ? 'Calibrated. Acceleration, tilt and heading use the '
                       'correction.'
@@ -862,6 +931,17 @@ class _AboutSection extends StatelessWidget {
         ),
       ),
       const OpenMeteoLink(),
+      if (isWebApp) ...[
+        const Padding(
+          padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: Text(
+            'This is the web version. Browsers do not share air pressure, '
+            'light, magnetic field, steps, phone heat or signal strength. The '
+            'Android app has them.',
+          ),
+        ),
+        const AndroidAppLink(),
+      ],
       const Divider(),
       ListTile(
         leading: const Icon(Icons.shield_outlined),

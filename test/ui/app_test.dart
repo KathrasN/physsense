@@ -6,6 +6,7 @@ import 'package:phys_sense/ui/screens/acoustic_lab_screen.dart';
 import 'package:phys_sense/ui/screens/calibration_screen.dart';
 import 'package:phys_sense/ui/screens/compliance_disclaimer_screen.dart';
 import 'package:phys_sense/ui/screens/dashboard_screen.dart';
+import 'package:phys_sense/ui/screens/first_setup_screen.dart';
 import 'package:phys_sense/ui/screens/hardware_matrix_screen.dart';
 
 import '../support/fake_telemetry_controller.dart';
@@ -72,6 +73,10 @@ void main() {
       c.calibration.copyWith(acknowledgedDisclaimer: true),
     );
     await tester.pumpAndSettle();
+    expect(find.byType(FirstSetupScreen), findsOneWidget);
+    expect(find.byType(NavigationBar), findsNothing);
+    await tester.tap(find.text('Skip setup'));
+    await tester.pumpAndSettle();
     expect(find.byType(DashboardScreen), findsOneWidget);
   });
 
@@ -92,6 +97,36 @@ void main() {
       expect(find.byType(type), findsOneWidget);
     }
     expect(c.calls, ['initialize']);
+  });
+
+  testWidgets('dashboard survives a visit to another tab after scrolling', (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(390, 600)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    for (final k in QuantityKind.values) {
+      c.setReading(
+        k,
+        k.index < 4 ? null : 1,
+        '',
+        status: k.index < 4
+            ? CapabilityStatus.unavailableHardware
+            : CapabilityStatus.available,
+      );
+    }
+    await start(tester);
+    await tester.drag(
+      find.byType(SingleChildScrollView).first,
+      const Offset(0, -300),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sensors'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Dashboard'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('the microphone keeps running between Dashboard and Sound', (
@@ -154,4 +189,51 @@ void main() {
       expect(MediaQuery.textScalerOf(context).scale(10), 20);
     });
   }
+
+  testWidgets('Dashboard keeps its place and its open box between tabs', (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(400, 700)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    c.setReading(
+      QuantityKind.barometricPressure,
+      null,
+      'hPa',
+      status: CapabilityStatus.unavailableHardware,
+    );
+    await start(tester);
+    await tester.pumpAndSettle();
+
+    Future<void> leaveAndReturn() async {
+      await tester.tap(find.text('Sensors'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Dashboard'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }
+
+    double offset() => tester
+        .state<ScrollableState>(find.byType(Scrollable).first)
+        .position
+        .pixels;
+
+    final box = find.textContaining('Not available on this phone');
+    await tester.ensureVisible(box);
+    await tester.pumpAndSettle();
+    final scrolled = offset();
+    expect(scrolled, greaterThan(0));
+    await leaveAndReturn();
+    expect(offset(), scrolled);
+    expect(find.byType(ErrorWidget), findsNothing);
+
+    // Opening the box must not overwrite the stored scroll position either.
+    await tester.tap(box);
+    await tester.pumpAndSettle();
+    expect(find.text('Air pressure'), findsOneWidget);
+    await leaveAndReturn();
+    expect(offset(), scrolled);
+    expect(find.text('Air pressure'), findsOneWidget);
+  });
 }

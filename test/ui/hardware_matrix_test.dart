@@ -52,7 +52,10 @@ FakeTelemetryController allWith(CapabilityStatus status) =>
 
 void main() {
   testWidgets('lists every source', (tester) async {
-    expect(names.keys, unorderedEquals(SensorSource.values));
+    expect({
+      ...names.keys,
+      SensorSource.compass,
+    }, unorderedEquals(SensorSource.values));
     await pump(tester, allWith(CapabilityStatus.available));
     for (final name in names.values) {
       expect(
@@ -137,7 +140,7 @@ void main() {
 
   testWidgets('says it is checking until ready', (tester) async {
     await pump(tester, FakeTelemetryController()..isReady = false);
-    expect(find.text('Checking'), findsNWidgets(SensorSource.values.length));
+    expect(find.text('Checking'), findsNWidgets(names.length));
   });
 
   testWidgets('explains the online quantities and asks for location', (

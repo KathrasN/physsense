@@ -10,13 +10,14 @@ import 'service_interfaces.dart';
 
 /// Continuous foreground positions, keeping the best recent one.
 ///
-/// Android uses the app's own channel, because geolocator does not say whether
+/// Android uses the app's own channel, and browsers their own stream, because geolocator does not say whether
 /// a height is above sea level or above the GPS ellipsoid. Neither platform
 /// path can open a system dialog.
 class PlatformLocationService implements LocationService {
   PlatformLocationService({
     GeolocatorPlatform? platform,
     this._nativeStream,
+    this._browserStream,
     this._clock = DateTime.now,
   }) : _injected = platform;
 
@@ -38,6 +39,7 @@ class PlatformLocationService implements LocationService {
 
   final GeolocatorPlatform? _injected;
   final Stream<Object?> Function()? _nativeStream;
+  final Stream<Object?> Function()? _browserStream;
   final DateTime Function() _clock;
 
   GeolocatorPlatform get _geolocator =>
@@ -108,7 +110,9 @@ class PlatformLocationService implements LocationService {
   void _open() {
     _reopen?.cancel();
     final Stream<LocationFix?> source;
-    if (defaultTargetPlatform == TargetPlatform.android) {
+    if (_browserStream case final open?) {
+      source = open().map(_fromNative);
+    } else if (defaultTargetPlatform == TargetPlatform.android) {
       source = (_nativeStream?.call() ?? _channel.receiveBroadcastStream()).map(
         _fromNative,
       );

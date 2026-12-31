@@ -79,7 +79,10 @@ class ReplaySensorBridge implements SensorBridge {
     this._clock = DateTime.now,
   }) : reportedCapabilities =
            capabilities ??
-           {for (final s in SensorSource.values) s: CapabilityStatus.available};
+           {
+             for (final s in SensorSource.values)
+               if (s != SensorSource.compass) s: CapabilityStatus.available,
+           };
 
   /// A phone lying almost flat in a quiet room with a 440 Hz tone playing.
   factory ReplaySensorBridge.demo({DateTime Function() clock = DateTime.now}) {
@@ -143,6 +146,7 @@ class ReplaySensorBridge implements SensorBridge {
   );
   final gyroscopeFeed = ReplayFeed<VectorSample>(SensorSource.gyroscope);
   final magnetometerFeed = ReplayFeed<VectorSample>(SensorSource.magnetometer);
+  final compassFeed = ReplayFeed<CompassSample>(SensorSource.compass);
   final lightFeed = ReplayFeed<LightSample>(SensorSource.light);
   final cameraExposureFeed = ReplayFeed<ExposureSample>(
     SensorSource.cameraExposure,
@@ -157,6 +161,7 @@ class ReplaySensorBridge implements SensorBridge {
     accelerometerFeed,
     gyroscopeFeed,
     magnetometerFeed,
+    compassFeed,
     lightFeed,
     cameraExposureFeed,
     stepsFeed,
@@ -246,6 +251,8 @@ class ReplaySensorBridge implements SensorBridge {
   Stream<VectorSample> get gyroscope => gyroscopeFeed.stream;
   @override
   Stream<VectorSample> get magnetometer => magnetometerFeed.stream;
+  @override
+  Stream<CompassSample> get compass => compassFeed.stream;
   @override
   Stream<LightSample> get light => lightFeed.stream;
   @override

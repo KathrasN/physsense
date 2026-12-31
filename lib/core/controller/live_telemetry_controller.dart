@@ -46,6 +46,19 @@ const double _tiltSigma = 4;
 /// temperature, and the sensor not being exactly square to the case.
 const double _calibratedAccelerationSigma = 0.1;
 const double _calibratedTiltSigma = 1;
+
+/// Several times what a good calibration leaves, plus the 0.3 % by which
+/// gravity varies over the Earth.
+const double _driftLimit = 0.3;
+
+/// Longer than a lift or a car keeps a phone both steady and off 1 g.
+const Duration _driftTime = Duration(seconds: 5);
+
+/// RMS in m/s²; a phone lying on a table stays below it.
+const double _restVibration = 0.08;
+const String _driftNote =
+    'The sensor has drifted since you calibrated it. Calibrate it again in '
+    'Settings.';
 const String _biasNote =
     'Not calibrated. At rest the true value is about 9.8 m/s², so any '
     'difference is the offset of this sensor. Settings can remove it.';
@@ -58,6 +71,7 @@ const Duration _soundSmoothing = Duration(milliseconds: 125);
 
 /// Longer than one audio frame, for finer frequency steps.
 const int _spectrumSamples = 4096;
+const double _noSignalLimitSeconds = 1;
 
 /// Outdoor data follows the phone once it has moved this far.
 const double _refreshDistanceKm = 1;
@@ -156,6 +170,7 @@ class LiveTelemetryController extends TelemetryController {
   VectorSample? _gyro;
   DateTime? _gyroAt;
   VectorSample? _magnetic;
+  CompassSample? _compass;
   LightSample? _light;
   ({double lux, DateTime timestamp})? _cameraLight;
   StepSample? _step;
@@ -171,6 +186,9 @@ class LiveTelemetryController extends TelemetryController {
   int _microphoneRequest = 0;
   _WeightingBank? _weightingBank;
   List<double> _recentSound = const [];
+
+  /// How long the microphone has given nothing but exact zeros, in seconds.
+  double _noSignalSeconds = 0;
   AcousticWeighting _weighting = AcousticWeighting.aWeighted;
   AcousticSnapshot? _acoustic;
   AccelerometerCalibrator? _calibrator;
@@ -307,6 +325,7 @@ class LiveTelemetryController extends TelemetryController {
       SensorSource.accelerometer,
       SensorSource.gyroscope,
       SensorSource.magnetometer,
+      SensorSource.compass,
       SensorSource.light,
       SensorSource.thermal,
       SensorSource.wifi,
@@ -329,6 +348,8 @@ class LiveTelemetryController extends TelemetryController {
       final isDue =
           place == null ||
           _outdoor == null ||
+          // The air quality service can fail while the weather answers.
+          _outdoor!.airQuality == null && _outdoor!.pm25 == null ||
           !_isWithin(_outdoor!.fetchedAt, _clock(), _refreshInterval) ||
           _distanceKm(place, fix) > _refreshDistanceKm;
       if (isDue) unawaited(refreshEnvironment());
@@ -394,7 +415,7 @@ class LiveTelemetryController extends TelemetryController {
         _isBlocked(SensorSource.thermal) && _isBlocked(SensorSource.battery),
       _ => _isBlocked(source),
     };
-    if (blocked) return;
+    if (blocked || source == SensorSource.compass && !_usesCompass) return;
     switch (source) {
       case SensorSource.pressure:
         _listen(source, () => _bridge.pressure, _onPressure);
@@ -409,6 +430,8 @@ class LiveTelemetryController extends TelemetryController {
         });
       case SensorSource.magnetometer:
         _listen(source, () => _bridge.magnetometer, _onMagnetometer);
+      case SensorSource.compass:
+        _listen(source, () => _bridge.compass, _onCompass);
       case SensorSource.light:
         _listen(source, () => _bridge.light, (s) {
           if (!s.lux.isFinite) return;
@@ -497,6 +520,9 @@ class LiveTelemetryController extends TelemetryController {
         _magnetic = null;
         _field.reset();
         _heading.reset();
+      case SensorSource.compass:
+        _compass = null;
+        _heading.reset();
       case SensorSource.light:
         _light = null;
       case SensorSource.cameraExposure:
@@ -512,6 +538,7 @@ class LiveTelemetryController extends TelemetryController {
         _acoustic = null;
         _weightingBank = null;
         _recentSound = const [];
+        _noSignalSeconds = 0;
       case SensorSource.battery || SensorSource.cellular:
         break;
     }
@@ -542,6 +569,11 @@ class LiveTelemetryController extends TelemetryController {
   static bool _isBlocking(CapabilityStatus? status) =>
       status == CapabilityStatus.unavailableHardware ||
       status == CapabilityStatus.restrictedByOs;
+
+  /// Browsers share a heading but not the magnetic field behind it.
+  bool get _usesCompass =>
+      _reported.containsKey(SensorSource.compass) &&
+      _isBlocked(SensorSource.magnetometer);
 
   bool _isBlocked(SensorSource source) => _isBlocking(_reported[source]);
 
@@ -605,17 +637,44 @@ class LiveTelemetryController extends TelemetryController {
     final last = _vibration.lastOrNull;
     if (last != null && !_isWithin(last.at, now, _vectorMaxAge)) {
       _vibration.clear();
+      _offGravitySince = null;
     }
     _vibration.add((at: now, magnitude: magnitude(s.x, s.y, s.z)));
     while (now.difference(_vibration.first.at) > _vibrationWindow) {
       _vibration.removeFirst();
     }
+    _checkDrift(now);
     _updated(const [
       QuantityKind.acceleration,
       QuantityKind.vibration,
       QuantityKind.tilt,
     ]);
   }
+
+  DateTime? _offGravitySince;
+  bool _motionDrifted = false;
+
+  @override
+  bool get motionCalibrationDrifted => _motionDrifted;
+
+  void _checkDrift(DateTime now) {
+    if (_calibration.accelerometer == null || _motionDrifted) return;
+    final off = magnitude(_gravity.x, _gravity.y, _gravity.z) - standardGravity;
+    if (off.abs() < _driftLimit ||
+        vibrationRms([for (final v in _vibration) v.magnitude]) >
+            _restVibration) {
+      _offGravitySince = null;
+      return;
+    }
+    final since = _offGravitySince ??= now;
+    if (now.difference(since) < _driftTime) return;
+    _motionDrifted = true;
+    _notify();
+  }
+
+  /// Whether readings can claim the accuracy of a calibrated sensor.
+  bool get _motionCalibrated =>
+      _calibration.accelerometer != null && !_motionDrifted;
 
   @override
   Set<PhoneSide>? get motionCalibration => _calibrator?.captured;
@@ -671,12 +730,28 @@ class LiveTelemetryController extends TelemetryController {
       if (degrees == null) {
         _heading.reset();
       } else {
-        // Averaging the direction as a vector is what makes 359 to 0 smooth.
-        final radians = degrees * math.pi / 180;
-        _heading.add(math.cos(radians), math.sin(radians), 0, now);
+        _addHeading(degrees, now);
       }
     }
     _updated(const [QuantityKind.magnetometer, QuantityKind.heading]);
+  }
+
+  /// Averaging the direction as a vector is what makes 359 to 0 smooth.
+  void _addHeading(double degrees, DateTime now) {
+    final radians = degrees * math.pi / 180;
+    _heading.add(math.cos(radians), math.sin(radians), 0, now);
+  }
+
+  double get _headingDegrees {
+    final degrees = math.atan2(_heading.y, _heading.x) * 180 / math.pi % 360;
+    return degrees >= 360 ? 0 : degrees;
+  }
+
+  void _onCompass(CompassSample s) {
+    if (!s.headingDeg.isFinite) return;
+    _compass = s;
+    _addHeading(s.headingDeg, _clock());
+    _updated(const [QuantityKind.heading]);
   }
 
   void _onExposure(ExposureSample s) {
@@ -701,6 +776,19 @@ class LiveTelemetryController extends TelemetryController {
     if (frame.sampleRateHz < _minSampleRateHz) {
       _fail(SensorSource.microphone, CapabilityStatus.offlineOrUnavailable);
       return;
+    }
+    // Even a silent room has noise. Exact zeros mean the system muted the input.
+    if (frame.samples.every((s) => s == 0)) {
+      _noSignalSeconds += frame.samples.length / frame.sampleRateHz;
+      if (_acoustic == null || isMicrophoneSilent) {
+        _acoustic = null;
+        _weightingBank = null;
+        _recentSound = const [];
+        _notify();
+        return;
+      }
+    } else {
+      _noSignalSeconds = 0;
     }
     var bank = _weightingBank;
     if (bank == null || bank.sampleRateHz != frame.sampleRateHz) {
@@ -874,10 +962,17 @@ class LiveTelemetryController extends TelemetryController {
         unawaited(refreshEnvironment());
       case AppPermission.activityRecognition:
         _start(SensorSource.steps);
-        // On iOS the barometer needs the same motion permission.
-        if (_errors[SensorSource.pressure] ==
-            CapabilityStatus.permissionRequired) {
-          _start(SensorSource.pressure);
+        // On iOS the barometer needs the same motion permission, and in
+        // Safari every motion sensor does.
+        for (final source in const [
+          SensorSource.pressure,
+          SensorSource.accelerometer,
+          SensorSource.gyroscope,
+          SensorSource.compass,
+        ]) {
+          if (_errors[source] == CapabilityStatus.permissionRequired) {
+            _start(source);
+          }
         }
       case AppPermission.camera:
         _errors.remove(SensorSource.cameraExposure);
@@ -899,6 +994,9 @@ class LiveTelemetryController extends TelemetryController {
   @override
   bool get isMicrophoneActive =>
       _subscriptions.containsKey(SensorSource.microphone);
+  @override
+  bool get isMicrophoneSilent =>
+      isMicrophoneActive && _noSignalSeconds >= _noSignalLimitSeconds;
   @override
   AcousticSnapshot? get acoustic => _acoustic;
   @override
@@ -1102,6 +1200,12 @@ class LiveTelemetryController extends TelemetryController {
     _calibrationChanged = true;
     final trimChange = profile.micTrimDb - previous.micTrimDb;
     if (trimChange != 0) _acoustic = _acoustic?._adjusted(shiftDb: trimChange);
+    // Any settings change makes a new object. Forgetting drift too often only
+    // costs another five seconds at rest.
+    if (!identical(profile.accelerometer, previous.accelerometer)) {
+      _offGravitySince = null;
+      _motionDrifted = false;
+    }
     if (profile.enableCameraLuxProxy != previous.enableCameraLuxProxy) {
       _errors.remove(SensorSource.cameraExposure);
       _syncCamera();
@@ -1143,10 +1247,14 @@ class LiveTelemetryController extends TelemetryController {
       _acceleration,
       _gravity.at,
       'Accelerometer',
-      uncertainty: _calibration.accelerometer == null
-          ? _accelerationSigma
-          : _calibratedAccelerationSigma,
-      note: _calibration.accelerometer == null ? _biasNote : null,
+      uncertainty: _motionCalibrated
+          ? _calibratedAccelerationSigma
+          : _accelerationSigma,
+      note: _motionDrifted
+          ? _driftNote
+          : _motionCalibrated
+          ? null
+          : _biasNote,
     ),
     QuantityKind.gyroscope => _vectorReading(
       kind,
@@ -1360,7 +1468,9 @@ class LiveTelemetryController extends TelemetryController {
       kind,
       status,
       'Microphone',
-      note: status == CapabilityStatus.available && !isMicrophoneActive
+      note: isMicrophoneSilent
+          ? 'No sound is reaching the app.'
+          : status == CapabilityStatus.available && !isMicrophoneActive
           ? 'The microphone is off.'
           : null,
     );
@@ -1370,6 +1480,7 @@ class LiveTelemetryController extends TelemetryController {
     final sound = _acoustic;
     if (sound == null) return _emptySound(QuantityKind.acousticSpl);
     final isTrimmed = _calibration.micTrimDb != 0;
+    final trimmedError = _calibration.micReference.errorDb;
     final letter = switch (_weighting) {
       AcousticWeighting.aWeighted => 'A',
       AcousticWeighting.cWeighted => 'C',
@@ -1386,13 +1497,13 @@ class LiveTelemetryController extends TelemetryController {
         'dBC': sound.splC,
         'dBZ': sound.splZ,
       },
-      uncertainty: isTrimmed ? 3 : 10,
+      uncertainty: isTrimmed ? trimmedError : 10,
       isClipped: sound.isClipped,
       note: [
         if (sound.isClipped) 'Too loud for the microphone: reads low.',
         if (isTrimmed)
-          'Adjusted by you. Still about ±3 dB, and more at other pitches or '
-              'levels.'
+          'Adjusted by you. Still about ±${trimmedError.round()} dB, and more '
+              'at other pitches or levels.'
         else
           'Not calibrated: can be off by 10 dB.',
       ].join(' '),
@@ -1593,13 +1704,31 @@ class LiveTelemetryController extends TelemetryController {
       label,
       _acceleration!.timestamp,
       secondary: {'pitch': angles.pitch, 'roll': angles.roll},
-      uncertainty: _calibration.accelerometer == null
-          ? _tiltSigma
-          : _calibratedTiltSigma,
+      uncertainty: _motionCalibrated ? _calibratedTiltSigma : _tiltSigma,
+      note: _motionDrifted ? _driftNote : null,
+    );
+  }
+
+  QuantityReading _compassReading() {
+    const kind = QuantityKind.heading;
+    const label = 'Compass';
+    final sample = _compass;
+    if (sample == null) {
+      return _empty(kind, _statusOf(SensorSource.compass), label);
+    }
+    if (!_heading.isFresh(_clock())) return _stalled(kind, label);
+    return _reading(
+      kind,
+      _headingDegrees,
+      label,
+      sample.timestamp,
+      uncertainty: math.max(sample.accuracyDeg ?? 15, 10),
+      note: 'Relative to magnetic north.',
     );
   }
 
   QuantityReading _headingReading() {
+    if (_usesCompass) return _compassReading();
     const kind = QuantityKind.heading;
     const label = 'Magnetometer + accelerometer';
     if (_acceleration == null || _magnetic == null) {
@@ -1624,7 +1753,7 @@ class LiveTelemetryController extends TelemetryController {
         note: 'No clear direction in this position.',
       );
     }
-    final magnetic = math.atan2(_heading.y, _heading.x) * 180 / math.pi % 360;
+    final magnetic = _headingDegrees;
     final declination = _latestFix?.declinationDeg;
     final degrees = (magnetic + (declination ?? 0)) % 360;
     final interference = _hasInterference;

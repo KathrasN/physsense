@@ -163,6 +163,10 @@ class PlatformSensorBridge implements SensorBridge {
   Stream<VectorSample> get gyroscope => _gyroscope.stream;
   @override
   Stream<VectorSample> get magnetometer => _magnetometer.stream;
+
+  /// The phones share the magnetic field itself.
+  @override
+  Stream<CompassSample> get compass => const Stream.empty();
   @override
   Stream<LightSample> get light => _light.stream;
   @override

@@ -1,14 +1,30 @@
 # PhysSense
 
-A Flutter app that shows what a phone's sensors measure: air pressure, altitude, sound level and spectrum, light, motion, tilt, magnetic field, heading, step cadence, radio signal, battery temperature and heat state. It adds outdoor weather from Open-Meteo and air quality from the nearest official station (OpenAQ) or a model (Open-Meteo), because phones have no sensors for those. Every value is shown with its source.
+**Turn a phone into a set of physics instruments.** PhysSense shows live readings from the phone's own sensors: tilt, heading, acceleration, sound level and spectrum, light, magnetic field, air pressure and more. It adds local weather and air quality from online services, and labels every value with its source.
+
+[**Try it in your browser**](https://kathrasn.github.io/physsense/) · [**Download for Android**](https://github.com/KathrasN/physsense/releases/latest) · [Architecture](docs/ARCHITECTURE.md) · [Accuracy limits](docs/SENSOR_ACCURACY_LIMITS.md)
+
+[![CI](https://github.com/KathrasN/physsense/actions/workflows/ci.yml/badge.svg)](https://github.com/KathrasN/physsense/actions/workflows/ci.yml)
+
+<img src="docs/media/demo.gif" width="320" alt="The dashboard with a spirit level and compass, then the sound level meter">
+
+*The web version, running on simulated motion and a test tone.*
+
+## How it works
+
+- **Sound level.** A, C and Z weighting filters follow the IEC 61672-1 curves, and an FFT finds the dominant frequency. See [acoustic_dsp.dart](lib/core/physics/acoustic_dsp.dart).
+- **Accelerometer calibration.** Resting the phone on its six sides gives points on an ellipsoid. A least-squares fit turns it into a sphere of radius *g*, which removes offset and scale errors. See [accelerometer_calibration.dart](lib/core/physics/accelerometer_calibration.dart).
+- **Altitude.** Barometer and satellite altitudes are combined, each weighted by how certain it is. See [barometric_math.dart](lib/core/physics/barometric_math.dart).
+- **Air quality.** The nearest OpenAQ station is used if there is one, otherwise a model. The app shows the US index and the local scale. A small [Cloudflare Worker](server) keeps the API key out of the app.
+- **Native code.** Kotlin and Swift read the sensors and stream them to Dart. The physics is plain Dart with no Flutter imports, so it can be tested without a phone.
 
 It is an educational tool, not a certified instrument. Do not use it for medical, safety, navigation or legal purposes.
 
 ## Download
 
-**Android 7.0 or later:** get `PhysSense-1.0.0.apk` from [Releases](https://github.com/KathrasN/physsense/releases/latest) and open it on the phone. Android asks you to allow installs from your browser or file manager first. The app is not on Google Play, so the phone may warn that it does not know the developer.
+**Android 7.0 or later:** get the APK from [Releases](https://github.com/KathrasN/physsense/releases/latest) and open it on the phone. Android asks you to allow installs from your browser or file manager first. The app is not on Google Play, so the phone may warn that it does not know the developer.
 
-There is no iPhone version to download.
+**iPhone or computer:** open the [web version](https://kathrasn.github.io/physsense/). It has fewer readings, because browsers do not share every sensor. There is no iPhone app to download.
 
 ## Status
 
@@ -18,7 +34,7 @@ There is no iPhone version to download.
   mobile signal, and the outdoor data all gave live values there. CSV export
   opened the share sheet, and the microphone was released when the app left the screen. Not yet confirmed on a phone:
   the barometer and step cadence while walking.
-- The iOS app builds on GitHub's servers but has never run on an iPhone.
+- The iOS app builds on GitHub's servers and passes its tests in the iPhone Simulator. It has never run on an iPhone.
 - No reading has been compared with a reference instrument.
 
 ## What it measures
@@ -46,13 +62,15 @@ The Sensors tab shows what the current phone offers, and why anything is missing
 
 Plus/minus figures in the app are rules of thumb built into the code, not results of measuring your phone. See [docs/SENSOR_ACCURACY_LIMITS.md](docs/SENSOR_ACCURACY_LIMITS.md) for the reasons behind them.
 
+**Quick setup.** On first launch the Android app shows which sensors the phone has, then offers to use your location for altitude and outdoor data, and to calibrate the accelerometer, compass and microphone. Every step can be skipped, and Settings can run the setup again.
+
 **Sound.** The app converts the digital level to dB SPL with a nominal sensitivity for the capture path in use, plus your trim:
 
 `dB SPL = weighted dBFS + nominal sensitivity + trim`
 
-The trim starts at 0, which means uncalibrated; the app then shows ±10 dB. To calibrate, hold a sound level meter next to the phone, play steady noise at about 60 to 80 dB, and enter the meter's reading in Settings. The app then shows ±3 dB. A, C and Z weighting are available.
+The trim starts at 0, which means uncalibrated; the app then shows ±10 dB. To calibrate, play steady noise at about 60 to 80 dB, hold a better device next to the phone, and enter its reading in Settings. With a sound level meter the app then shows ±3 dB. With an iPhone running the free NIOSH Sound Level Meter app, or an Apple Watch, it shows ±5 dB. A, C and Z weighting are available.
 
-**Acceleration, tilt and heading.** The accelerometer calibration in Settings removes the sensor's constant error. It takes about a minute: hold the phone still on each of its six sides.
+**Acceleration, tilt and heading.** The accelerometer calibration in Settings removes the sensor's constant error. It takes about a minute: hold the phone still on each of its six sides. The app asks you to repeat it if the sensor drifts.
 
 **Altitude.** Pressure becomes altitude only with a sea-level reference pressure (QNH). The app takes it from Open-Meteo, from a value you type, or from a known altitude that you enter. With none of these it assumes 1013.25 hPa and warns that the result can be off by 100 m or more.
 
@@ -122,6 +140,16 @@ flutter build apk --debug
 ```
 
 Release builds are signed with the key described by `android/key.properties`. Make one with `tool/make_signing_key.sh`. Without that file they use the debug key, which Google Play rejects. See the [Play Store checklist](docs/PLAY_STORE_CHECKLIST.md).
+
+### Web
+
+```bash
+tool/build_web.sh
+```
+
+puts a website in `build/web`. For a site in a subfolder, give its path: `tool/build_web.sh /physsense/`. Browsers share motion, location and the microphone only with `https` pages and `localhost`.
+
+It shows sound, motion, tilt, heading, altitude and outdoor conditions. Browsers do not share air pressure, light, magnetic field, steps, heat, battery temperature or signal strength, and the app says so. The browser code is in `lib/platform/web`. Station data needs the current `server/worker.js` on the server, because browsers refuse answers from servers that do not allow them.
 
 ### iOS
 

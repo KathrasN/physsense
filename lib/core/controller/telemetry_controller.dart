@@ -26,6 +26,10 @@ abstract class TelemetryController extends ChangeNotifier {
   PermissionOutcome? permissionState(AppPermission permission);
 
   bool get isMicrophoneActive;
+
+  /// Whether the running microphone gives no signal at all, as when the phone's
+  /// microphone switch is off. [acoustic] is then null.
+  bool get isMicrophoneSilent;
   AcousticSnapshot? get acoustic;
   AcousticWeighting get weighting;
 
@@ -78,6 +82,9 @@ abstract class TelemetryController extends ChangeNotifier {
 
   /// Whether the last accelerometer calibration ended without a usable result.
   bool get motionCalibrationFailed;
+
+  /// Whether the calibrated accelerometer no longer reads gravity at rest.
+  bool get motionCalibrationDrifted;
 
   /// Runs until every side has faced up at rest, then saves the correction.
   void startMotionCalibration();

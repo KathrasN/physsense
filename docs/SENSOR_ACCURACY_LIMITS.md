@@ -12,7 +12,7 @@ PhysSense is not a medical device, noise dosimeter, altimeter, navigation aid or
 |---|---|---|
 | Air pressure | Fixed offset of about 1 hPa | ±1 hPa |
 | Altitude | Sea-level pressure changes with the weather, about 8.3 m per hPa | ±8 m with fresh online QNH, ±25 m if it is over an hour old, ±10 m with manual QNH, ±100 m with none |
-| Sound level | Microphone sensitivity is unknown until calibrated | ±10 dB, or ±3 dB with a trim |
+| Sound level | Microphone sensitivity is unknown until calibrated | ±10 dB; ±5 dB matched to an iPhone or Apple Watch; ±3 dB matched to a sound level meter |
 | Dominant frequency | FFT bin width | ± half a bin, about 6 Hz |
 | Light (Android) | Angle and screen glass | No figure |
 | Light (iOS camera) | Depends on how reflective the scene is | ±50 %, which can be too optimistic |
@@ -80,6 +80,14 @@ Real phones differ from these figures. Uncalibrated readings are commonly 3 to 1
 
 The trim corrects one fixed offset. It is right for the capture path, position and kind of sound used when you set it. It does not correct frequency response or processing. If the phone later uses another capture path, the trim no longer applies. The app shows the path next to the reading.
 
+A phone cannot find its own microphone error, because it has nothing to compare with. The trim can come from:
+
+- **A sound level meter:** ±3 dB.
+- **An iPhone or Apple Watch:** ±5 dB. An iPhone with the free [NIOSH Sound Level Meter app](https://www.cdc.gov/niosh/noise/about/app.html), or the Noise app on an Apple Watch. NIOSH reports its app to be within ±2 dBA of a reference meter in the laboratory. A Defense Department test found the Apple Watch about 3 dB low on pink noise (DTIC AD1165991). The app allows 4 dB for the other device and 3 dB for the comparison, which combine to 5 dB. Both show A-weighted levels, so the app compares in A weighting.
+- **Another phone** that was itself matched to a meter: also ±5 dB.
+
+Not used, because they are hardly better than no calibration: the sensitivity Android reports for the microphone, which may be missing and which we found no accuracy figures for; one offset per phone model, since units of the same model differ by several decibels; and the loudness of normal speech, which varies with the speaker, the distance and the room.
+
 ### Loud sounds
 
 The digital signal cannot exceed full scale. With the nominal sensitivities above, a sine wave clips at about 109 dB SPL on the `VOICE_RECOGNITION` path, 117 dB on iOS and 127 dB on the `UNPROCESSED` path. Real sound has peaks well above its RMS level, often by 10 to 20 dB, so it clips at correspondingly lower readings. The microphone itself may distort first.
@@ -131,7 +139,8 @@ Neither tells you the room temperature.
 ## Motion
 
 - **Acceleration** includes gravity, so a phone at rest reads about 9.81 m/s². Phones rarely correct the sensor's offset: the test phone (OPPO CPH2639) reads about 10.5 m/s² at rest. Hard impacts can exceed the sensor's range.
-- **Accelerometer calibration** in Settings measures the phone at rest on each of its six sides. It then works out the offset and scale of each axis that make all six equal to standard gravity, 9.80665 m/s². Real gravity differs from that by up to 0.3 %. Afterwards the app shows ±0.1 m/s² and ±1° of tilt instead of ±0.8 m/s² and ±4°. The offset drifts with temperature, so repeat it when it matters.
+- **Accelerometer calibration** in Settings measures the phone at rest on each of its six sides. It then works out the offset and scale of each axis that make all six equal to standard gravity, 9.80665 m/s². Real gravity differs from that by up to 0.3 %. Afterwards the app shows ±0.1 m/s² and ±1° of tilt instead of ±0.8 m/s² and ±4°. The offset drifts with temperature, so repeat it when it matters. If a calibrated phone lies still for five seconds and reads more than 0.3 m/s² away from gravity, the app goes back to the larger figures and asks you to calibrate again.
+- **Gyroscope:** the app has no calibration step for it. Android corrects its drift before the app sees the reading.
 - **Vibration** is the RMS variation of total acceleration over the last second.
   - At up to 200 samples per second, vibration above roughly 100 Hz is missed (half the sample rate; lower on phones with slower sensors) or appears at a false frequency.
   - Because it uses the total, which gravity dominates, it mostly responds to vertical vibration. Weak horizontal vibration hardly registers.

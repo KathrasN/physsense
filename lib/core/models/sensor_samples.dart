@@ -25,6 +25,17 @@ class VectorSample {
   final int? accuracy;
 }
 
+/// A ready-made magnetic heading, from platforms that share the compass but
+/// not the magnetic field.
+class CompassSample {
+  const CompassSample(this.headingDeg, this.timestamp, {this.accuracyDeg});
+
+  /// Of the top of the phone, clockwise from magnetic north.
+  final double headingDeg;
+  final double? accuracyDeg;
+  final DateTime timestamp;
+}
+
 class LightSample {
   const LightSample(this.lux, this.timestamp);
   final double lux;

@@ -113,6 +113,25 @@ class _AcousticLabScreenState extends State<AcousticLabScreen> {
                       ),
                     ),
             ),
+            ControllerSelector<bool>(
+              listenable: _controller,
+              select: () => _controller.isMicrophoneSilent,
+              builder: (context, silent) => silent
+                  ? Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          'No sound is reaching the app. Check that microphone '
+                          'access is on for the whole phone.',
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: theme.colorScheme.error,
+                          ),
+                        ),
+                      ),
+                    )
+                  : const SizedBox.shrink(),
+            ),
             gap,
             _WeightingPicker(controller: _controller),
             ControllerSelector<bool>(
@@ -126,7 +145,8 @@ class _AcousticLabScreenState extends State<AcousticLabScreen> {
                         title: 'Uncalibrated microphone',
                         body:
                             'Levels are typically 3 to 10 dB off. To improve '
-                            'them, match a sound level meter in Settings.',
+                            'them, match a sound level meter, an iPhone or an '
+                            'Apple Watch in Settings.',
                       ),
                     )
                   : const SizedBox.shrink(),
@@ -204,7 +224,9 @@ class _Level extends StatelessWidget {
             final weighting = controller.weighting;
             final level = _live(controller)?.splFor(weighting);
             return Semantics(
-              label: level == null
+              label: controller.isMicrophoneSilent
+                  ? 'Sound level, no sound is reaching the app'
+                  : level == null
                   ? 'Sound level, microphone off'
                   : 'Sound level ${_db(level)} ${_unit(weighting)}',
               excludeSemantics: true,
@@ -363,6 +385,7 @@ class _Figures extends StatelessWidget {
     'VOICE_RECOGNITION' => 'Voice recognition',
     'MIC' => 'Standard, the phone may adjust the level',
     'iOS_MEASUREMENT' => 'Measurement mode',
+    'BROWSER' => 'Browser, which may adjust the level',
     _ => raw,
   };
 

@@ -14,6 +14,9 @@ enum SensorSource {
   wifi,
   cellular,
   microphone,
+
+  /// Browsers only: a heading in place of the magnetic field.
+  compass,
 }
 
 /// Emitted as a stream error when a source cannot deliver.
@@ -44,6 +47,7 @@ abstract interface class SensorBridge {
   Stream<VectorSample> get accelerometer;
   Stream<VectorSample> get gyroscope;
   Stream<VectorSample> get magnetometer;
+  Stream<CompassSample> get compass;
   Stream<LightSample> get light;
   Stream<ExposureSample> get cameraExposure;
   Stream<StepSample> get steps;

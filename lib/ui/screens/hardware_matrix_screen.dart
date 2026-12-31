@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/app_platform.dart';
 import '../../core/controller/telemetry_controller.dart';
 import '../../core/models/models.dart';
 import '../../core/services/sensor_bridge.dart';
@@ -100,13 +101,37 @@ _SourceInfo _infoFor(SensorSource s) => switch (s) {
     powers: 'Sound level, dominant frequency and spectrum',
     missing: 'Needs your permission, and may be busy during a call.',
   ),
+  SensorSource.compass => (
+    name: 'Compass',
+    icon: Icons.explore_outlined,
+    powers: 'Heading',
+    missing: 'Computers and some tablets have none.',
+  ),
 };
+
+String sensorName(SensorSource s) => _infoFor(s).name;
+
+String _missingText(SensorSource source, CapabilityStatus? status) {
+  if (!isWebApp || source == SensorSource.microphone) {
+    return _infoFor(source).missing;
+  }
+  return switch (status) {
+    CapabilityStatus.restrictedByOs => 'Browsers do not let web pages read it.',
+    CapabilityStatus.permissionRequired =>
+      'Your browser asks before it shares motion.',
+    _ => 'This device or browser does not share it. Most computers have none.',
+  };
+}
 
 AppPermission? _permissionFor(SensorSource s) => switch (s) {
   SensorSource.microphone => AppPermission.microphone,
   // On iOS the barometer sits behind the same motion permission as steps.
   SensorSource.steps ||
   SensorSource.pressure => AppPermission.activityRecognition,
+  // Safari asks before it shares any motion.
+  SensorSource.accelerometer ||
+  SensorSource.gyroscope ||
+  SensorSource.compass when isWebApp => AppPermission.activityRecognition,
   SensorSource.cameraExposure => AppPermission.camera,
   SensorSource.wifi || SensorSource.cellular => AppPermission.location,
   _ => null,
@@ -137,22 +162,23 @@ class HardwareMatrixScreen extends StatelessWidget {
           Semantics(header: true, child: Text('In this phone', style: heading)),
           const SizedBox(height: 8),
           for (final source in SensorSource.values)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 2),
-              child: ControllerSelector(
-                listenable: controller,
-                select: () => (
-                  ready: controller.isReady,
-                  status: controller.capabilities[source],
-                ),
-                builder: (context, s) => _SourceCard(
-                  controller: controller,
-                  source: source,
-                  ready: s.ready,
-                  status: s.status,
+            if (source != SensorSource.compass || isWebApp)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 2),
+                child: ControllerSelector(
+                  listenable: controller,
+                  select: () => (
+                    ready: controller.isReady,
+                    status: controller.capabilities[source],
+                  ),
+                  builder: (context, s) => _SourceCard(
+                    controller: controller,
+                    source: source,
+                    ready: s.ready,
+                    status: s.status,
+                  ),
                 ),
               ),
-            ),
           const SizedBox(height: 16),
           Semantics(
             header: true,
@@ -229,7 +255,7 @@ class _SourceCard extends StatelessWidget {
                         const SizedBox(height: 4),
                         Text(info.powers, style: muted),
                         if (ready && status != CapabilityStatus.available)
-                          Text(info.missing, style: muted),
+                          Text(_missingText(source, status), style: muted),
                       ],
                     ),
                   ),

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/app_platform.dart';
 import '../../core/controller/telemetry_controller.dart';
 import '../../core/models/models.dart';
 import '../../core/physics/physics.dart';
@@ -29,10 +30,16 @@ AppPermission? _permissionFor(QuantityReading r) => switch (r.kind) {
   // On iOS the barometer sits behind the same motion permission as steps.
   QuantityKind.stepCadence ||
   QuantityKind.barometricPressure => AppPermission.activityRecognition,
+  // Safari asks before it shares any motion.
+  QuantityKind.acceleration ||
+  QuantityKind.vibration ||
+  QuantityKind.tilt ||
+  QuantityKind.gyroscope ||
+  QuantityKind.heading when isWebApp => AppPermission.activityRecognition,
   _ => null,
 };
 
-enum _Place { dial, card, unavailable, hidden }
+enum _Place { dial, card, unavailable, needsMotion, hidden }
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key, required this.controller});
@@ -78,6 +85,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (r.status == CapabilityStatus.unavailableHardware ||
         r.status == CapabilityStatus.restrictedByOs) {
       return _Place.unavailable;
+    }
+    // One prompt covers them all, so one button does too.
+    if (isWebApp &&
+        r.status == CapabilityStatus.permissionRequired &&
+        _permissionFor(r) == AppPermission.activityRecognition) {
+      return _Place.needsMotion;
     }
     // Covered by the sound level card and by the outdoor notice.
     if (r.kind == QuantityKind.dominantFrequency && !_c.isMicrophoneActive ||
@@ -135,6 +148,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       final dials = <QuantityKind>[];
       final unavailable = <QuantityReading>[];
       final missingOutdoor = <QuantityKind>[];
+      var needsMotion = false;
       for (final kind in QuantityKind.values) {
         final r = _c.readingFor(kind);
         switch (_placeOf(r)) {
@@ -144,6 +158,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
             (cards[r.provenance] ??= []).add(kind);
           case _Place.unavailable:
             unavailable.add(r);
+          case _Place.needsMotion:
+            needsMotion = true;
           case _Place.hidden:
             // An available one without a value has nothing to add here.
             if (r.provenance == ProvenanceTier.externalApi &&
@@ -182,6 +198,31 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ],
             ),
           const SizedBox(height: 12),
+          if (needsMotion) ...[
+            _MotionNotice(
+              onAllow: () => _allow(AppPermission.activityRecognition),
+            ),
+            const SizedBox(height: 12),
+          ],
+          ControllerSelector<bool>(
+            listenable: _c,
+            select: () => _c.motionCalibrationDrifted,
+            builder: (context, drifted) => drifted
+                ? const Padding(
+                    padding: EdgeInsets.only(bottom: 12),
+                    child: Card(
+                      child: Padding(
+                        padding: EdgeInsets.all(12),
+                        child: Text(
+                          'Acceleration and tilt have drifted since you '
+                          'calibrated them. Calibrate the accelerometer again '
+                          'in Settings.',
+                        ),
+                      ),
+                    ),
+                  )
+                : const SizedBox.shrink(),
+          ),
           RecordPanel(controller: _c),
           if (onDevice.isNotEmpty) ...[
             const _SectionHeader(
@@ -330,7 +371,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (r.kind == QuantityKind.acousticSpl) {
       return micActive
           ? (
-              'Listening',
+              _c.isMicrophoneSilent
+                  ? 'No sound is reaching the app'
+                  : 'Listening',
               'Stop microphone',
               () => unawaited(_c.stopMicrophone()),
             )
@@ -645,6 +688,32 @@ class _OutdoorNotice extends StatelessWidget {
       );
 }
 
+class _MotionNotice extends StatelessWidget {
+  const _MotionNotice({required this.onAllow});
+  final Future<void> Function() onAllow;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Tilt, heading, acceleration, vibration and rotation need the '
+            'motion sensors.',
+          ),
+          const SizedBox(height: 10),
+          OutlinedButton(
+            onPressed: () => unawaited(onAllow()),
+            child: const Text('Use motion sensors'),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
 class _Unavailable extends StatelessWidget {
   const _Unavailable({required this.readings, required this.onOpen});
   final List<QuantityReading> readings;
@@ -653,10 +722,13 @@ class _Unavailable extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Card(
     child: ExpansionTile(
-      // Without its own key it would read the saved scroll position.
+      // Its own, or it would share the scroll position's storage slot.
       key: const PageStorageKey('unavailable'),
       shape: const Border(),
-      title: Text('Not available on this phone (${readings.length})'),
+      title: Text(
+        'Not available ${isWebApp ? 'in this browser' : 'on this phone'} '
+        '(${readings.length})',
+      ),
       children: [
         for (final r in readings)
           ListTile(

@@ -64,6 +64,15 @@ void main() {
     expect(find.text('Start microphone'), findsOneWidget);
   });
 
+  testWidgets('says when no sound reaches the app', (tester) async {
+    final c = FakeTelemetryController()
+      ..isMicrophoneActive = true
+      ..isMicrophoneSilent = true;
+    await pump(tester, c);
+    expect(find.textContaining('No sound is reaching the app'), findsOneWidget);
+    expect(find.text('Stop microphone'), findsOneWidget);
+  });
+
   testWidgets('does not start when permission is denied', (tester) async {
     final c = FakeTelemetryController()
       ..nextPermissionOutcome = PermissionOutcome.denied;

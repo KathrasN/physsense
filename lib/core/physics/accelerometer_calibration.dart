@@ -1,7 +1,7 @@
 import 'dart:collection';
 import 'dart:math' as math;
 
-const double _standardGravity = 9.80665;
+const double standardGravity = 9.80665;
 
 /// Per-axis offset and scale: corrected = (raw - offset) * scale.
 class AccelerometerCorrection {
@@ -60,9 +60,9 @@ class AccelerometerCorrection {
     // squared and linear terms of similar size.
     final m = List.generate(6, (_) => List<double>.filled(7, 0));
     for (final p in resting) {
-      final x = p.x / _standardGravity;
-      final y = p.y / _standardGravity;
-      final z = p.z / _standardGravity;
+      final x = p.x / standardGravity;
+      final y = p.y / standardGravity;
+      final z = p.z / standardGravity;
       final row = [x * x, y * y, z * z, x, y, z];
       for (var i = 0; i < 6; i++) {
         for (var j = 0; j < 6; j++) {
@@ -81,9 +81,9 @@ class AccelerometerCorrection {
     final s = [for (var i = 0; i < 3; i++) math.sqrt(v[i] / k)];
     final result = AccelerometerCorrection(
       offset: (
-        x: centre[0] * _standardGravity,
-        y: centre[1] * _standardGravity,
-        z: centre[2] * _standardGravity,
+        x: centre[0] * standardGravity,
+        y: centre[1] * standardGravity,
+        z: centre[2] * standardGravity,
       ),
       scale: (x: s[0], y: s[1], z: s[2]),
     );

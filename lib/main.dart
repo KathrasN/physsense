@@ -7,14 +7,11 @@ import 'package:material_ui/material_ui.dart';
 import 'core/controller/live_telemetry_controller.dart';
 import 'core/controller/telemetry_controller.dart';
 import 'core/services/calibration_store.dart';
-import 'core/services/export_service.dart';
-import 'core/services/location_service.dart';
 import 'core/services/open_aq_client.dart';
 import 'core/services/open_meteo_client.dart';
-import 'core/services/permission_service.dart';
-import 'core/services/platform_sensor_bridge.dart';
 import 'core/services/service_interfaces.dart';
 import 'core/station_server.dart';
+import 'platform/platform_services.dart';
 import 'ui/app_shell.dart';
 import 'ui/theme/app_theme.dart';
 
@@ -49,14 +46,17 @@ class _PhysSenseAppState extends State<PhysSenseApp>
       widget.controller ?? _createLiveController();
   bool _inBackground = false;
 
-  static TelemetryController _createLiveController() => LiveTelemetryController(
-    bridge: PlatformSensorBridge(),
-    permissionService: HandlerPermissionService(),
-    locationService: PlatformLocationService(),
-    environmentClient: _createEnvironmentClient(),
-    calibrationStore: PrefsCalibrationStore(),
-    exportService: ShareExportService(),
-  );
+  static TelemetryController _createLiveController() {
+    final services = createAppServices();
+    return LiveTelemetryController(
+      bridge: services.bridge,
+      permissionService: services.permissions,
+      locationService: services.location,
+      environmentClient: _createEnvironmentClient(),
+      calibrationStore: PrefsCalibrationStore(),
+      exportService: services.export,
+    );
+  }
 
   static EnvironmentClient _createEnvironmentClient() {
     final models = OpenMeteoClient();

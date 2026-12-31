@@ -128,21 +128,36 @@ void main() {
     testWidgets('entry shows only while the microphone runs', (tester) async {
       final c = FakeTelemetryController();
       await pump(tester, c);
-      expect(field('Meter reading'), findsNothing);
+      expect(field('Its reading'), findsNothing);
       await tapText(tester, 'Start microphone');
       await tapText(tester, 'Continue');
       expect(c.calls, ['requestPermission:microphone', 'startMicrophone']);
-      expect(field('Meter reading'), findsOneWidget);
+      expect(field('Its reading'), findsOneWidget);
       await tapText(tester, 'Stop microphone');
-      expect(field('Meter reading'), findsNothing);
+      expect(field('Its reading'), findsNothing);
     });
 
     testWidgets('computes the trim on top of the present one', (tester) async {
       // Shown 60 dB with +2 dB trim; the meter says 65, so 7 dB is needed.
       final c = running(snapshot(60), trim: 2);
       await pump(tester, c);
-      await enter(tester, 'Meter reading', '65', 'Match meter');
+      await enter(tester, 'Its reading', '65', 'Match');
       expect(c.calibration.micTrimDb, 7);
+      expect(c.calibration.micReference, MicReference.phoneOrWatch);
+      expect(find.textContaining('good to about ±5 dB'), findsOneWidget);
+      await tapText(tester, 'Sound level meter (±3 dB)');
+      await enter(tester, 'Its reading', '65', 'Match');
+      expect(c.calibration.micReference, MicReference.meter);
+      expect(find.textContaining('good to about ±3 dB'), findsOneWidget);
+    });
+
+    testWidgets('phones and watches are compared in dBA', (tester) async {
+      final c = FakeTelemetryController()
+        ..weighting = AcousticWeighting.cWeighted;
+      await pump(tester, c);
+      await tapText(tester, 'Start microphone');
+      await tapText(tester, 'Continue');
+      expect(c.weighting, AcousticWeighting.aWeighted);
     });
 
     testWidgets('uses the energy average of three seconds', (tester) async {
@@ -155,18 +170,18 @@ void main() {
       await tester.pump();
       // 100 dB is too old; the mean of 10^6 and 10^8 is 77.03 dB.
       expect(find.textContaining('This phone reads 77.0 dBA'), findsOneWidget);
-      await enter(tester, 'Meter reading', '70', 'Match meter');
+      await enter(tester, 'Its reading', '70', 'Match');
       expect(c.calibration.micTrimDb, -7);
     });
 
     testWidgets('refuses bad readings', (tester) async {
       final c = running(snapshot(60));
       await pump(tester, c);
-      await enter(tester, 'Meter reading', '', 'Match meter');
+      await enter(tester, 'Its reading', '', 'Match');
       expect(find.textContaining('Enter a number'), findsOneWidget);
-      await enter(tester, 'Meter reading', '200', 'Match meter');
+      await enter(tester, 'Its reading', '200', 'Match');
       expect(find.textContaining('from 20 to 130 dB'), findsOneWidget);
-      await enter(tester, 'Meter reading', '110', 'Match meter');
+      await enter(tester, 'Its reading', '110', 'Match');
       expect(find.textContaining('out of range'), findsOneWidget);
       expect(c.calls, isEmpty);
     });
@@ -174,7 +189,7 @@ void main() {
     testWidgets('refuses while clipping', (tester) async {
       final c = running(snapshot(100, clipped: true));
       await pump(tester, c);
-      await enter(tester, 'Meter reading', '105', 'Match meter');
+      await enter(tester, 'Its reading', '105', 'Match');
       expect(find.textContaining('too loud'), findsOneWidget);
       expect(c.calls, isEmpty);
     });
