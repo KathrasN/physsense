@@ -1,7 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:phys_sense/core/app_platform.dart';
 import 'package:phys_sense/core/models/models.dart';
 import 'package:phys_sense/core/services/sensor_bridge.dart';
+import 'package:phys_sense/core/services/service_interfaces.dart';
 import 'package:phys_sense/ui/screens/first_setup_screen.dart';
 import 'package:phys_sense/ui/theme/app_theme.dart';
 
@@ -82,8 +84,49 @@ void main() {
     await pump(tester, fake(const {}));
     expect(find.text('Step 1 of 2'), findsOne);
     await tap(tester, 'Next');
-    expect(find.textContaining('has no barometer'), findsOne);
+    expect(find.textContaining('no barometer reading here'), findsOne);
     expect(find.textContaining('sea-level'), findsNothing);
+  });
+
+  testWidgets('a browser that asks first gets the motion steps', (
+    tester,
+  ) async {
+    debugIsWebApp = true;
+    addTearDown(() => debugIsWebApp = null);
+    final c = fake(const {
+      SensorSource.accelerometer: CapabilityStatus.permissionRequired,
+      SensorSource.compass: CapabilityStatus.permissionRequired,
+      SensorSource.pressure: CapabilityStatus.restrictedByOs,
+    });
+    await pump(tester, c);
+    expect(find.text('Step 1 of 2'), findsOne);
+    await tap(tester, 'Use motion sensors');
+    await tap(tester, 'Continue');
+    expect(c.calls, [
+      'requestPermission:${AppPermission.activityRecognition.name}',
+    ]);
+    c
+      ..capabilities = const {
+        SensorSource.accelerometer: CapabilityStatus.available,
+        SensorSource.compass: CapabilityStatus.available,
+        SensorSource.pressure: CapabilityStatus.restrictedByOs,
+      }
+      ..emit();
+    await tester.pump();
+    expect(find.text('Use motion sensors'), findsNothing);
+    expect(find.text('Step 1 of 4'), findsOne);
+    await tap(tester, 'Next');
+    await tap(tester, 'Next');
+    await tap(tester, 'Calibrate accelerometer');
+    expect(find.textContaining('vibrates'), findsNothing);
+  });
+
+  testWidgets('an iPhone can allow its barometer first', (tester) async {
+    await pump(
+      tester,
+      fake(const {SensorSource.pressure: CapabilityStatus.permissionRequired}),
+    );
+    expect(find.text('Use barometer and steps'), findsOne);
   });
 
   testWidgets('every step fits 320x640 at text scale 2', (tester) async {

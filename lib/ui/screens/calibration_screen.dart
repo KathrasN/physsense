@@ -552,20 +552,24 @@ class _MicrophoneMatchState extends State<MicrophoneMatch> {
             setState(() => _reference = r!);
             _useTheirWeighting();
           },
-          child: const Column(
+          child: Column(
             children: [
               RadioListTile(
                 contentPadding: EdgeInsets.zero,
                 value: MicReference.phoneOrWatch,
-                title: Text('iPhone or Apple Watch (±5 dB)'),
+                title: const Text('iPhone or Apple Watch (±5 dB)'),
                 subtitle: Text(
                   'An iPhone with the free NIOSH Sound Level Meter app, the '
                   'Noise app on an Apple Watch, or a phone that was matched to '
                   'a sound level meter. Other phone apps are no better than '
-                  'this one.',
+                  'this one.'
+                  // Only one app at a time gets the microphone.
+                  '${theme.platform == TargetPlatform.iOS ? ' The NIOSH app can also run on this iPhone: note its '
+                            'reading, then come back and start the microphone '
+                            'while the same noise plays.' : ''}',
                 ),
               ),
-              RadioListTile(
+              const RadioListTile(
                 contentPadding: EdgeInsets.zero,
                 value: MicReference.meter,
                 title: Text('Sound level meter (±3 dB)'),
@@ -576,7 +580,7 @@ class _MicrophoneMatchState extends State<MicrophoneMatch> {
         const SizedBox(height: 8),
         Text(
           '1. Play steady noise at a moderate level, about 60 to 80 dB.\n'
-          "2. Hold the other device's microphone next to this phone's. "
+          "2. Hold the other device's microphone next to this one's. "
           '${_reference == MicReference.meter ? 'Set it to $letter weighting' : 'Read its level in dBA'}.\n'
           '3. Type its reading. The app works out the trim.',
         ),
@@ -585,7 +589,7 @@ class _MicrophoneMatchState extends State<MicrophoneMatch> {
           Text(
             untrimmed == null
                 ? 'Listening'
-                : 'This phone reads '
+                : 'This device reads '
                       '${(untrimmed + _controller.calibration.micTrimDb).toStringAsFixed(1)} '
                       'dB$letter (3 s average)',
             style: theme.textTheme.titleMedium,
@@ -695,7 +699,9 @@ class _MotionCalibrationState extends State<MotionCalibration> {
             sides != null
                 ? 'Hold the phone still in each position for about two '
                       'seconds, in any order. Lean it against something for '
-                      'the upright ones. It vibrates when a position is done.'
+                      'the upright ones. '
+                      // iPhone browsers cannot vibrate.
+                      '${isWebApp ? 'Finished positions are ticked below.' : 'It vibrates when a position is done.'}'
                 : failed
                 ? 'That did not work: the readings did not fit together. '
                       'Keep the phone still in each position and try again.'

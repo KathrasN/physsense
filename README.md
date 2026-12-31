@@ -62,7 +62,7 @@ The Sensors tab shows what the current phone offers, and why anything is missing
 
 Plus/minus figures in the app are rules of thumb built into the code, not results of measuring your phone. See [docs/SENSOR_ACCURACY_LIMITS.md](docs/SENSOR_ACCURACY_LIMITS.md) for the reasons behind them.
 
-**Quick setup.** On first launch the Android app shows which sensors the phone has, then offers to use your location for altitude and outdoor data, and to calibrate the accelerometer, compass and microphone. Every step can be skipped, and Settings can run the setup again.
+**Quick setup.** On first launch the app shows which sensors the device shares, then offers to use your location for altitude and outdoor data, and to calibrate the accelerometer, compass and microphone. Every step can be skipped, and Settings can run the setup again.
 
 **Sound.** The app converts the digital level to dB SPL with a nominal sensitivity for the capture path in use, plus your trim:
 
