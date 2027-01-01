@@ -1,0 +1,34 @@
+name: Report a problem
+description: A wrong reading, a crash, or something confusing
+body:
+  - type: markdown
+    attributes:
+      value: This page is public. Please leave out your location, including in screenshots.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: For a wrong reading, say what the app showed and what you expected.
+    validations:
+      required: true
+  - type: dropdown
+    id: version
+    attributes:
+      label: Which version?
+      options:
+        - Android app
+        - Web version
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Phone or computer
+      placeholder: Pixel 9, Android 16
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else?
+      description: Steps to repeat it, or a screenshot.

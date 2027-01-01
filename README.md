@@ -2,7 +2,7 @@
 
 **Turn a phone into a set of physics instruments.** PhysSense shows live readings from the phone's own sensors: tilt, heading, acceleration, sound level and spectrum, light, magnetic field, air pressure and more. It adds local weather and air quality from online services, and labels every value with its source.
 
-[**Try it in your browser**](https://kathrasn.github.io/physsense/) · [**Download for Android**](https://github.com/KathrasN/physsense/releases/latest) · [Architecture](docs/ARCHITECTURE.md) · [Accuracy limits](docs/SENSOR_ACCURACY_LIMITS.md)
+[**Try it in your browser**](https://kathrasn.github.io/physsense/) · [**Download for Android**](https://github.com/KathrasN/physsense/releases/latest) · [Architecture](docs/ARCHITECTURE.md) · [Accuracy limits](docs/SENSOR_ACCURACY_LIMITS.md) · [Report a problem](https://github.com/KathrasN/physsense/issues/new/choose)
 
 [![CI](https://github.com/KathrasN/physsense/actions/workflows/ci.yml/badge.svg)](https://github.com/KathrasN/physsense/actions/workflows/ci.yml)
 
